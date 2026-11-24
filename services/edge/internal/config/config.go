@@ -18,10 +18,13 @@ const (
 )
 
 type Config struct {
-	ServiceName string
-	Addr        string
-	OrdersURL   *url.URL
-	LogLevel    slog.Level
+	ServiceName  string
+	Addr         string
+	OrdersURL    *url.URL
+	OIDCIssuer   string
+	OIDCClientID string
+	OIDCAudience string
+	LogLevel     slog.Level
 }
 
 func Load() (Config, error) {
@@ -58,13 +61,40 @@ func Load() (Config, error) {
 		)
 	}
 
+	oidcIssuer := os.Getenv("OIDC_ISSUER")
+	if oidcIssuer == "" {
+		return cfg, fmt.Errorf(
+			"OIDC_ISSUER is required",
+		)
+	}
+	slog.Debug("OIDC_ISSUER", "value", oidcIssuer)
+
+	oidcClientID := os.Getenv("OIDC_CLIENT_ID")
+	if oidcClientID == "" {
+		return cfg, fmt.Errorf(
+			"OIDC_CLIENT_ID is required",
+		)
+	}
+	slog.Debug("OIDC_CLIENT_ID", "value", oidcClientID)
+
+	oidcAudience := os.Getenv("OIDC_AUDIENCE")
+	if oidcAudience == "" {
+		return cfg, fmt.Errorf(
+			"OIDC_AUDIENCE is required",
+		)
+	}
+	slog.Debug("OIDC_AUDIENCE", "value", oidcAudience)
+
 	logLevel := service.ParseLogLevel(os.Getenv("LOG_LEVEL"))
 	slog.Debug("LOG_LEVEL", "value", logLevel)
 
 	return Config{
-		ServiceName: serviceName,
-		Addr:        addr,
-		OrdersURL:   ordersURL,
-		LogLevel:    logLevel,
+		ServiceName:  serviceName,
+		Addr:         addr,
+		OrdersURL:    ordersURL,
+		OIDCIssuer:   oidcIssuer,
+		OIDCClientID: oidcClientID,
+		OIDCAudience: oidcAudience,
+		LogLevel:     logLevel,
 	}, nil
 }

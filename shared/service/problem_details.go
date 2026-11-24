@@ -1,15 +1,15 @@
 // Copyright 2026 Invariant Solutions LLC
 // SPDX-License-Identifier: Apache-2.0
 
-package server
+package service
 
 import (
 	"encoding/json"
 	"net/http"
 )
 
-// problemDetails represents an RFC 9457 Problem Details response.
-type problemDetails struct {
+// ProblemDetails represents an RFC 9457 Problem Details response.
+type ProblemDetails struct {
 	Type     string `json:"type,omitempty"`
 	Title    string `json:"title"`
 	Status   int    `json:"status"`
@@ -17,12 +17,12 @@ type problemDetails struct {
 	Instance string `json:"instance,omitempty"`
 }
 
-func writeProblem(
+func WriteProblem(
 	w http.ResponseWriter,
 	status int,
 	detail string,
 ) {
-	problem := problemDetails{
+	problem := ProblemDetails{
 		Title:  http.StatusText(status),
 		Status: status,
 		Detail: detail,

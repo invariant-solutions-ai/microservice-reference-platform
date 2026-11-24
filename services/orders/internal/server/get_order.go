@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/application/orders"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
 func getOrder(
@@ -53,21 +54,21 @@ func handleGetOrderError(
 ) {
 	switch {
 	case errors.Is(err, order.ErrInvalidOrderID):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusBadRequest,
 			err.Error(),
 		)
 
 	case errors.Is(err, order.ErrOrderNotFound):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusNotFound,
 			err.Error(),
 		)
 
 	default:
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusInternalServerError,
 			"Internal server error",

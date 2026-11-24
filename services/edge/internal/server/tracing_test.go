@@ -5,6 +5,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
 	ordershttpapi "github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/httpapi"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
@@ -55,7 +57,7 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 	}
 
 	edgeServer := httptest.NewServer(otelhttp.NewHandler(
-		NewHandler(ordersURL),
+		NewHandler(ordersURL, testAuthenticator{}),
 		"edge",
 		otelhttp.WithTracerProvider(edgeProvider),
 	))
@@ -80,6 +82,7 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 	}
 	createRequest.Header.Set("Content-Type", "application/json")
 	createRequest.Header.Set("traceparent", "00-"+createTraceID+"-"+createParentID+"-01")
+	createRequest.Header.Set("Authorization", "Bearer test-token")
 
 	createResponse, err := edgeServer.Client().Do(createRequest)
 	if err != nil {
@@ -121,6 +124,7 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 		t.Fatalf("http.NewRequest() error = %v", err)
 	}
 	retrieveRequest.Header.Set("traceparent", "00-"+retrieveTraceID+"-"+retrieveParentID+"-01")
+	retrieveRequest.Header.Set("Authorization", "Bearer test-token")
 
 	retrieveResponse, err := edgeServer.Client().Do(retrieveRequest)
 	if err != nil {
@@ -153,6 +157,12 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 
 	assertTraceFlow(t, edgeExporter.GetSpans(), ordersExporter.GetSpans(), createTraceID, createParentID)
 	assertTraceFlow(t, edgeExporter.GetSpans(), ordersExporter.GetSpans(), retrieveTraceID, retrieveParentID)
+}
+
+type testAuthenticator struct{}
+
+func (testAuthenticator) Authenticate(context.Context, string) (*auth.Identity, error) {
+	return &auth.Identity{Subject: "test-subject"}, nil
 }
 
 type integrationOrderResponse struct {

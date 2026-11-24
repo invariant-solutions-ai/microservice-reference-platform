@@ -15,6 +15,7 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/application/orders"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/persistence/memory"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
 func TestGetOrder(t *testing.T) {
@@ -267,7 +268,7 @@ func assertProblemDetails(
 		)
 	}
 
-	var problem problemDetails
+	var problem service.ProblemDetails
 
 	if err := json.NewDecoder(rec.Body).Decode(&problem); err != nil {
 		t.Fatalf(

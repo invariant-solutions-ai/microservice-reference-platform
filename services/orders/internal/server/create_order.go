@@ -11,6 +11,7 @@ import (
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/application/orders"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
 func createOrder(
@@ -21,7 +22,7 @@ func createOrder(
 
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&request); err != nil {
-			writeProblem(
+			service.WriteProblem(
 				w,
 				http.StatusBadRequest,
 				"invalid request body",
@@ -29,7 +30,7 @@ func createOrder(
 			return
 		}
 		if err := decoder.Decode(&struct{}{}); err != io.EOF {
-			writeProblem(
+			service.WriteProblem(
 				w,
 				http.StatusBadRequest,
 				"invalid request body",
@@ -79,42 +80,42 @@ func handleCreateOrderError(
 ) {
 	switch {
 	case errors.Is(err, order.ErrCustomerIDRequired):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusBadRequest,
 			err.Error(),
 		)
 
 	case errors.Is(err, order.ErrItemsRequired):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusBadRequest,
 			err.Error(),
 		)
 
 	case errors.Is(err, order.ErrProductIDRequired):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusBadRequest,
 			err.Error(),
 		)
 
 	case errors.Is(err, order.ErrInvalidQuantity):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusBadRequest,
 			err.Error(),
 		)
 
 	case errors.Is(err, order.ErrOrderAlreadyExists):
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusConflict,
 			err.Error(),
 		)
 
 	default:
-		writeProblem(
+		service.WriteProblem(
 			w,
 			http.StatusInternalServerError,
 			"unable to create order",

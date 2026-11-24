@@ -9,13 +9,17 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
-func registerRoutes(
+func registerHealthRoutes(
 	mux *http.ServeMux,
-	orders http.Handler,
 ) {
 	mux.HandleFunc("GET /health", service.Health)
 	mux.HandleFunc("GET /ready", service.Ready)
+}
 
+func registerAPIRoutes(
+	mux *http.ServeMux,
+	orders http.Handler,
+) {
 	mux.Handle(
 		"POST /api/v1/orders",
 		orders,

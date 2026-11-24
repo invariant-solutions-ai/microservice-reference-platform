@@ -4,9 +4,12 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"time"
 
+	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/config"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/server"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
@@ -28,7 +31,24 @@ func main() {
 
 	level.Set(cfg.LogLevel)
 
-	handler := server.NewHandler(cfg.OrdersURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	authenticator, err := auth.NewAuthenticator(
+		ctx,
+		cfg.OIDCIssuer,
+		cfg.OIDCClientID,
+		cfg.OIDCAudience,
+	)
+	if err != nil {
+		slog.Error("failed to create authenticator", "error", err)
+		os.Exit(1)
+	}
+
+	handler := server.NewHandler(
+		cfg.OrdersURL,
+		authenticator,
+	)
 	if err := service.Run(cfg.ServiceName, cfg.Addr, handler); err != nil {
 		slog.Error("failed to run the application", "error", err)
 		os.Exit(1)
