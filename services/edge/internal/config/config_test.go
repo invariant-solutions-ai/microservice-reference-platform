@@ -5,6 +5,7 @@ package config
 
 import (
 	"log/slog"
+	"strings"
 	"testing"
 )
 
@@ -14,8 +15,14 @@ func TestLoad(t *testing.T) {
 	t.Setenv("ORDERS_URL", "http://localhost:8081")
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+	t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+	t.Setenv("OIDC_SCOPES", "openid profile email")
 	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
 	t.Setenv("LOG_LEVEL", "debug")
+	t.Setenv("AWS_REGION", "us-east-1")
 
 	cfg, err := Load()
 	if err != nil {
@@ -52,6 +59,9 @@ func TestLoad(t *testing.T) {
 	if cfg.OIDCAudience != "microservice-reference-platform" {
 		t.Errorf("OIDCAudience = %q, want %q", cfg.OIDCAudience, "microservice-reference-platform")
 	}
+	if cfg.OIDCExchangeClientID != "exchange-id" || cfg.OIDCClientSecret != "client-secret" || cfg.OIDCActorClientID != "actor-id" || cfg.OIDCActorClientSecret != "actor-secret" || len(cfg.OIDCScopes) != 3 {
+		t.Fatal("authentication configuration was not populated")
+	}
 }
 
 func TestLoadUsesDefaultAddress(t *testing.T) {
@@ -60,7 +70,13 @@ func TestLoadUsesDefaultAddress(t *testing.T) {
 	t.Setenv("ORDERS_URL", "http://localhost:8081")
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+	t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+	t.Setenv("OIDC_SCOPES", "openid profile email")
 	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
+	t.Setenv("AWS_REGION", "us-east-1")
 
 	cfg, err := Load()
 	if err != nil {
@@ -84,7 +100,12 @@ func TestLoadRequiresOrdersURL(t *testing.T) {
 	t.Setenv("ORDERS_URL", "")
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+	t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+	t.Setenv("OIDC_SCOPES", "orders/read")
 	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
+	t.Setenv("AWS_REGION", "us-east-1")
 
 	cfg, err := Load()
 	if err == nil {
@@ -100,6 +121,7 @@ func TestLoadRequiresOIDCIssuer(t *testing.T) {
 	t.Setenv("OIDC_ISSUER", "")
 	t.Setenv("OIDC_CLIENT_ID", "client-id")
 	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
+	t.Setenv("AWS_REGION", "us-east-1")
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() error = nil, want OIDC_ISSUER error")
@@ -111,8 +133,14 @@ func TestLoadRequiresOIDCAudience(t *testing.T) {
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_AUDIENCE", "")
 	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+	t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+	t.Setenv("OIDC_SCOPES", "orders/read")
+	t.Setenv("AWS_REGION", "us-east-1")
 
-	if _, err := Load(); err == nil {
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "OIDC_AUDIENCE") {
 		t.Fatal("Load() error = nil, want OIDC_AUDIENCE error")
 	}
 }
@@ -122,9 +150,64 @@ func TestLoadRequiresOIDCClientID(t *testing.T) {
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
 	t.Setenv("OIDC_CLIENT_ID", "")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_SCOPES", "openid profile email")
+	t.Setenv("AWS_REGION", "us-east-1")
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() error = nil, want OIDC_CLIENT_ID error")
+	}
+}
+
+func TestLoadRequiresOIDCClientSecret(t *testing.T) {
+	t.Setenv("ORDERS_URL", "http://localhost:8081")
+	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
+	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
+	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "")
+	t.Setenv("OIDC_SCOPES", "openid profile email")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "OIDC_CLIENT_SECRET") {
+		t.Fatal("Load() should report missing OIDC_CLIENT_SECRET")
+	}
+}
+
+func TestLoadRequiresAWSRegion(t *testing.T) {
+	t.Setenv("ORDERS_URL", "http://localhost:8081")
+	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
+	t.Setenv("OIDC_AUDIENCE", "microservice-reference-platform")
+	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+	t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+	t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+	t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+	t.Setenv("OIDC_SCOPES", "orders/read")
+	t.Setenv("AWS_REGION", "")
+
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "AWS_REGION") {
+		t.Fatal("Load() error = nil, want AWS_REGION error")
+	}
+}
+
+func TestLoadRequiresDelegationConfiguration(t *testing.T) {
+	for _, missing := range []string{"OIDC_EXCHANGE_CLIENT_ID", "OIDC_ACTOR_CLIENT_ID", "OIDC_ACTOR_CLIENT_SECRET", "OIDC_SCOPES"} {
+		t.Run(missing, func(t *testing.T) {
+			t.Setenv("ORDERS_URL", "http://localhost:8081")
+			t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
+			t.Setenv("OIDC_CLIENT_ID", "client-id")
+			t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "exchange-id")
+			t.Setenv("OIDC_CLIENT_SECRET", "client-secret")
+			t.Setenv("OIDC_ACTOR_CLIENT_ID", "actor-id")
+			t.Setenv("OIDC_ACTOR_CLIENT_SECRET", "actor-secret")
+			t.Setenv("OIDC_AUDIENCE", "orders")
+			t.Setenv("OIDC_SCOPES", "orders/read")
+			t.Setenv(missing, "")
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), missing) {
+				t.Fatalf("Load() error = %v, want missing %s", err, missing)
+			}
+		})
 	}
 }
 

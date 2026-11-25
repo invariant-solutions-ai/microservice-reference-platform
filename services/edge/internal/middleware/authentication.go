@@ -8,14 +8,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
-type identityContextKey struct{}
+type authenticationContextKey struct{}
+
+type authenticationContext struct {
+	identity    *identity.Identity
+	accessToken string
+}
 
 type Authenticator interface {
-	Authenticate(context.Context, string) (*auth.Identity, error)
+	Authenticate(context.Context, string) (*identity.Identity, error)
 }
 
 func Authentication(
@@ -36,15 +41,20 @@ func Authentication(
 					r.Context(),
 					token,
 				)
-				if err != nil {
+				if err != nil || identity == nil {
 					writeUnauthorized(w, true)
 					return
 				}
 
+				authentication := authenticationContext{
+					identity:    identity,
+					accessToken: token,
+				}
+
 				ctx := context.WithValue(
 					r.Context(),
-					identityContextKey{},
-					identity,
+					authenticationContextKey{},
+					authentication,
 				)
 
 				next.ServeHTTP(
@@ -58,12 +68,22 @@ func Authentication(
 
 func IdentityFromContext(
 	ctx context.Context,
-) (*auth.Identity, bool) {
-	identity, ok := ctx.Value(
-		identityContextKey{},
-	).(*auth.Identity)
+) (*identity.Identity, bool) {
+	authentication, ok := ctx.Value(authenticationContextKey{}).(authenticationContext)
+	return authentication.identity, ok && authentication.identity != nil
+}
 
-	return identity, ok
+func accessTokenFromContext(
+	ctx context.Context,
+) (string, bool) {
+	authentication, ok := ctx.Value(
+		authenticationContextKey{},
+	).(authenticationContext)
+	if !ok || authentication.accessToken == "" {
+		return "", false
+	}
+
+	return authentication.accessToken, true
 }
 
 func bearerToken(

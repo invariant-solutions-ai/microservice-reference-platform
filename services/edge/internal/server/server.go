@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/middleware"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/routing"
 )
@@ -15,6 +16,7 @@ import (
 func NewHandler(
 	ordersURL *url.URL,
 	authenticator middleware.Authenticator,
+	tokenExchanger auth.TokenExchanger,
 ) http.Handler {
 	root := http.NewServeMux()
 	api := http.NewServeMux()
@@ -29,7 +31,10 @@ func NewHandler(
 
 	protectedAPI := middleware.Authentication(
 		authenticator,
-	)(api)
+	)(
+		middleware.Delegation(
+			tokenExchanger,
+		)(api))
 
 	root.Handle("/api/", protectedAPI)
 

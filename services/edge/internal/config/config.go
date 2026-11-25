@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
@@ -18,13 +19,19 @@ const (
 )
 
 type Config struct {
-	ServiceName  string
-	Addr         string
-	OrdersURL    *url.URL
-	OIDCIssuer   string
-	OIDCClientID string
-	OIDCAudience string
-	LogLevel     slog.Level
+	ServiceName           string
+	Addr                  string
+	OrdersURL             *url.URL
+	OIDCIssuer            string
+	OIDCClientID          string
+	OIDCExchangeClientID  string
+	OIDCClientSecret      string
+	OIDCActorClientID     string
+	OIDCActorClientSecret string
+	OIDCAudience          string
+	OIDCScopes            []string
+	AWSRegion             string
+	LogLevel              slog.Level
 }
 
 func Load() (Config, error) {
@@ -77,6 +84,34 @@ func Load() (Config, error) {
 	}
 	slog.Debug("OIDC_CLIENT_ID", "value", oidcClientID)
 
+	exchangeClientID := strings.TrimSpace(os.Getenv("OIDC_EXCHANGE_CLIENT_ID"))
+	if exchangeClientID == "" {
+		return cfg, fmt.Errorf("OIDC_EXCHANGE_CLIENT_ID is required")
+	}
+
+	oidcClientSecret := os.Getenv("OIDC_CLIENT_SECRET")
+	if oidcClientSecret == "" {
+		return cfg, fmt.Errorf(
+			"OIDC_CLIENT_SECRET is required",
+		)
+	}
+	actorClientID := strings.TrimSpace(os.Getenv("OIDC_ACTOR_CLIENT_ID"))
+	if actorClientID == "" {
+		return cfg, fmt.Errorf("OIDC_ACTOR_CLIENT_ID is required")
+	}
+	actorClientSecret := os.Getenv("OIDC_ACTOR_CLIENT_SECRET")
+	if actorClientSecret == "" {
+		return cfg, fmt.Errorf("OIDC_ACTOR_CLIENT_SECRET is required")
+	}
+
+	oidcScopes := os.Getenv("OIDC_SCOPES")
+	if len(strings.Fields(oidcScopes)) == 0 {
+		return cfg, fmt.Errorf(
+			"OIDC_SCOPES is required",
+		)
+	}
+	slog.Debug("OIDC_SCOPES", "value", oidcScopes)
+
 	oidcAudience := os.Getenv("OIDC_AUDIENCE")
 	if oidcAudience == "" {
 		return cfg, fmt.Errorf(
@@ -85,16 +120,30 @@ func Load() (Config, error) {
 	}
 	slog.Debug("OIDC_AUDIENCE", "value", oidcAudience)
 
+	awsRegion := os.Getenv("AWS_REGION")
+	if awsRegion == "" {
+		return cfg, fmt.Errorf(
+			"AWS_REGION is required",
+		)
+	}
+	slog.Debug("AWS_REGION", "value", awsRegion)
+
 	logLevel := service.ParseLogLevel(os.Getenv("LOG_LEVEL"))
 	slog.Debug("LOG_LEVEL", "value", logLevel)
 
 	return Config{
-		ServiceName:  serviceName,
-		Addr:         addr,
-		OrdersURL:    ordersURL,
-		OIDCIssuer:   oidcIssuer,
-		OIDCClientID: oidcClientID,
-		OIDCAudience: oidcAudience,
-		LogLevel:     logLevel,
+		ServiceName:           serviceName,
+		Addr:                  addr,
+		OrdersURL:             ordersURL,
+		OIDCIssuer:            oidcIssuer,
+		OIDCClientID:          oidcClientID,
+		OIDCExchangeClientID:  exchangeClientID,
+		OIDCClientSecret:      oidcClientSecret,
+		OIDCActorClientID:     actorClientID,
+		OIDCActorClientSecret: actorClientSecret,
+		OIDCScopes:            strings.Fields(oidcScopes),
+		OIDCAudience:          oidcAudience,
+		AWSRegion:             awsRegion,
+		LogLevel:              logLevel,
 	}, nil
 }

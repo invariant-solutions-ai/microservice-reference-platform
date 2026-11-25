@@ -5,8 +5,10 @@ The edge service exposes the Orders API under `/api/v1` at
 Orders service is also available directly at `http://localhost:8081` with the
 same routes minus `/api/v1`.
 
-These endpoints are for the reference implementation and do not require
-authentication. Do not expose them to untrusted networks.
+The edge Orders endpoints require a Cognito access token in the `Authorization:
+Bearer <token>` header. The edge exchanges it for a delegated token before
+forwarding. Orders does not authenticate direct requests; do not expose it to
+untrusted networks.
 
 ## Create an order
 

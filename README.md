@@ -19,16 +19,26 @@ behind a thin HTTP edge service.
 - Go unit and integration tests and CI checks for build quality, dependencies,
   known Go vulnerabilities, and container behavior.
 
-Authentication and authorization, asynchronous messaging, Kubernetes
-deployment, and production secret management are not implemented. Do not expose
+Edge authentication uses Cognito; authorization, asynchronous messaging,
+Kubernetes deployment, and production secret management are not implemented. Do not expose
 the sample services to untrusted networks or use the Compose credentials in a
 deployed environment. See [Deferred Capabilities](docs/architecture.md#deferred-capabilities)
 for the current scope.
 
 ## Run locally
 
-You need Docker Engine with Docker Compose v2. From the repository root, build
-and start the platform:
+You need Docker Engine with Docker Compose v2 and a configured Cognito user
+pool. Copy `.env.example` to `.env` and set the Cognito values before starting.
+`OIDC_CLIENT_ID` identifies the incoming token's app client;
+`OIDC_EXCHANGE_CLIENT_ID` and `OIDC_CLIENT_SECRET` identify the app client
+enabled for token-exchange delegation. `OIDC_ACTOR_CLIENT_ID` and
+`OIDC_ACTOR_CLIENT_SECRET` identify a separate machine-to-machine app client
+with `ALLOW_CLIENT_TOKEN_AUTH`. Set `OIDC_SCOPES` to the space-separated
+downstream scopes, `OIDC_AUDIENCE` to the downstream audience, and `AWS_REGION`
+to the user pool's region. The subject and exchange client must allow the
+requested scopes. Never commit real secrets.
+
+From the repository root, build and start the platform:
 
 ```sh
 docker compose -f deployments/compose/compose.yaml up -d --build
@@ -51,6 +61,7 @@ Create and retrieve an order through the edge API:
 
 ```sh
 curl -i -X POST http://localhost:8080/api/v1/orders \
+  -H "Authorization: Bearer REPLACE_WITH_COGNITO_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "customerId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -66,7 +77,8 @@ curl -i -X POST http://localhost:8080/api/v1/orders \
 The response includes the generated `orderId`; use it to retrieve the order:
 
 ```sh
-curl -i http://localhost:8080/api/v1/orders/REPLACE_WITH_ORDER_ID
+curl -i -H "Authorization: Bearer REPLACE_WITH_COGNITO_ACCESS_TOKEN" \
+  http://localhost:8080/api/v1/orders/REPLACE_WITH_ORDER_ID
 ```
 
 See the [Orders API reference](docs/api.md) for routes, request validation, and
