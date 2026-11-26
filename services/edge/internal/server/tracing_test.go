@@ -14,9 +14,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
 	ordershttpapi "github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/httpapi"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -162,8 +161,8 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 
 type testAuthenticator struct{}
 
-func (testAuthenticator) Authenticate(context.Context, string) (*identity.Identity, error) {
-	return &identity.Identity{Subject: "test-subject"}, nil
+func (testAuthenticator) Authenticate(context.Context, string) (*auth.Identity, error) {
+	return &auth.Identity{Subject: "test-subject"}, nil
 }
 
 type testExchanger struct{}

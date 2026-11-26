@@ -71,5 +71,6 @@ do not assume account enablement is the only possible cause.
 
 Terraform's local state contains client secrets in plaintext. Keep state files
 private and never commit or share them. Use a protected, encrypted remote state
-backend for shared or production environments. The repository's Orders service
-does not validate the delegated token; keep it off untrusted networks.
+backend for shared or production environments. The Orders service verifies
+delegated access-token signatures, issuer, `orders` audience, access-token use,
+and the delegation app-client ID. Keep it off untrusted networks.

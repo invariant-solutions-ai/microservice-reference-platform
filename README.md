@@ -19,11 +19,12 @@ behind a thin HTTP edge service.
 - Go unit and integration tests and CI checks for build quality, dependencies,
   known Go vulnerabilities, and container behavior.
 
-Edge authentication uses Cognito; authorization, asynchronous messaging,
-Kubernetes deployment, and production secret management are not implemented. Do not expose
-the sample services to untrusted networks or use the Compose credentials in a
-deployed environment. See [Deferred Capabilities](docs/architecture.md#deferred-capabilities)
-for the current scope.
+Edge and Orders authentication use Cognito; authorization, asynchronous
+messaging, Kubernetes deployment, and production secret management are not
+implemented. Do not expose the sample services to untrusted networks or use
+the Compose credentials in a deployed environment. See [Deferred
+Capabilities](docs/architecture.md#deferred-capabilities) for the current
+scope.
 
 ## Run locally
 
@@ -34,9 +35,10 @@ pool. Copy `.env.example` to `.env` and set the Cognito values before starting.
 enabled for token-exchange delegation. `OIDC_ACTOR_CLIENT_ID` and
 `OIDC_ACTOR_CLIENT_SECRET` identify a separate machine-to-machine app client
 with `ALLOW_CLIENT_TOKEN_AUTH`. Set `OIDC_SCOPES` to the space-separated
-downstream scopes, `OIDC_AUDIENCE` to the downstream audience, and `AWS_REGION`
-to the user pool's region. The subject and exchange client must allow the
-requested scopes. Never commit real secrets.
+downstream scopes, `OIDC_AUDIENCE` to `orders`, and `AWS_REGION` to the user
+pool's region. Orders validates the delegated token against the issuer,
+audience, and `OIDC_EXCHANGE_CLIENT_ID`. The subject and exchange client must
+allow the requested scopes. Never commit real secrets.
 
 From the repository root, build and start the platform:
 

@@ -10,8 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
 type fakeTokenExchanger struct {
@@ -34,8 +33,8 @@ func (f *fakeTokenExchanger) Exchange(
 
 type fakeAuthenticator struct{}
 
-func (fakeAuthenticator) Authenticate(_ context.Context, _ string) (*identity.Identity, error) {
-	return &identity.Identity{Subject: "user-123"}, nil
+func (fakeAuthenticator) Authenticate(_ context.Context, _ string) (*auth.Identity, error) {
+	return &auth.Identity{Subject: "user-123"}, nil
 }
 
 func TestDelegationReplacesAuthorizationHeader(

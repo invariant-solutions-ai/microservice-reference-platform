@@ -1,7 +1,7 @@
 // Copyright 2026 Invariant Solutions LLC
 // SPDX-License-Identifier: Apache-2.0
 
-package identity
+package auth
 
 type Identity struct {
 	Subject string

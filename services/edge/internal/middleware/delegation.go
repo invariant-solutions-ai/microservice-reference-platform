@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
 func Delegation(

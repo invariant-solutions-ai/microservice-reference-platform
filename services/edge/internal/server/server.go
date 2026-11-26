@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/middleware"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/routing"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
 // create the HTTP handler for the edge service

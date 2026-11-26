@@ -39,6 +39,9 @@ services:
       POSTGRES_USER: orders
       POSTGRES_PASSWORD: local-development-only
       PGSSLMODE: disable
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_EXCHANGE_CLIENT_ID: ${OIDC_EXCHANGE_CLIENT_ID:-}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
       - "127.0.0.1:${ORDERS_PORT:-8081}:8081"

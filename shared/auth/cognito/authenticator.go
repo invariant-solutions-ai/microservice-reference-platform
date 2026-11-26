@@ -10,8 +10,7 @@ import (
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
 var (
@@ -62,7 +61,7 @@ func NewAuthenticator(issuer, clientID string, keys KeyProvider) (*Authenticator
 	return &Authenticator{issuer: issuer, clientID: clientID, keys: keys}, nil
 }
 
-func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*identity.Identity, error) {
+func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*auth.Identity, error) {
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
 		return nil, ErrTokenRequired
@@ -91,5 +90,5 @@ func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*ide
 	if subject == "" {
 		return nil, ErrSubjectMissing
 	}
-	return &identity.Identity{Subject: subject, Scopes: strings.Fields(claims.Scope)}, nil
+	return &auth.Identity{Subject: subject, Scopes: strings.Fields(claims.Scope)}, nil
 }

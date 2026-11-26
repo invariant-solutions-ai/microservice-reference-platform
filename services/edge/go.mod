@@ -3,14 +3,12 @@ module github.com/invariant-solutions-ai/microservice-reference-platform/service
 go 1.27.4
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
 	github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.0
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/invariant-solutions-ai/microservice-reference-platform/services/orders v0.0.0
-	github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity v0.0.0
+	github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth v0.0.0
 	github.com/invariant-solutions-ai/microservice-reference-platform/shared/service v0.0.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
 	go.opentelemetry.io/otel v1.47.0
@@ -19,6 +17,7 @@ require (
 )
 
 require (
+	github.com/aws/aws-sdk-go-v2 v1.48.0 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.3 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 // indirect
@@ -37,6 +36,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/invariant-solutions-ai/microservice-reference-platform/shared/observability v0.0.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
@@ -62,4 +62,4 @@ replace github.com/invariant-solutions-ai/microservice-reference-platform/shared
 
 replace github.com/invariant-solutions-ai/microservice-reference-platform/services/orders => ../orders
 
-replace github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity => ../../shared/identity
+replace github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth => ../../shared/auth

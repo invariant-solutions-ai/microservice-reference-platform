@@ -20,6 +20,7 @@ func TestLoadServiceName(t *testing.T) {
 		{name: "default", value: "", want: "orders"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			setOIDCEnvironment(t)
 			t.Setenv("ORDERS_SERVICE_NAME", tt.value)
 			cfg, err := Load()
 			if err != nil {
@@ -34,6 +35,7 @@ func TestLoadServiceName(t *testing.T) {
 }
 
 func TestLoadDebugLogLevel(t *testing.T) {
+	setOIDCEnvironment(t)
 	t.Setenv("LOG_LEVEL", "debug")
 	cfg, err := Load()
 	if err != nil {
@@ -61,6 +63,7 @@ func TestLoadPostgresSettings(t *testing.T) {
 		{name: "configured", host: "::1", port: "5433", database: "orders/test", user: "orders@user", password: "p@ss:/word", wantHost: "::1", wantPort: 5433, wantDB: "orders/test", wantUser: "orders@user"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			setOIDCEnvironment(t)
 			t.Setenv("POSTGRES_HOST", tt.host)
 			t.Setenv("POSTGRES_PORT", tt.port)
 			t.Setenv("POSTGRES_DATABASE", tt.database)
@@ -87,11 +90,13 @@ func TestLoadPostgresSettings(t *testing.T) {
 }
 
 func TestLoadPostgresTLSDisabledForLocalDevelopment(t *testing.T) {
+	setOIDCEnvironment(t)
 	t.Setenv("PGSSLMODE", "disable")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
 		t.Fatal(err)
@@ -99,4 +104,23 @@ func TestLoadPostgresTLSDisabledForLocalDevelopment(t *testing.T) {
 	if poolConfig.ConnConfig.TLSConfig != nil || len(poolConfig.ConnConfig.Fallbacks) != 0 {
 		t.Fatal("expected PostgreSQL TLS to be disabled")
 	}
+}
+
+func TestLoadRequiresOIDCSettings(t *testing.T) {
+	for _, name := range []string{"OIDC_ISSUER", "OIDC_EXCHANGE_CLIENT_ID", "OIDC_AUDIENCE"} {
+		t.Run(name, func(t *testing.T) {
+			setOIDCEnvironment(t)
+			t.Setenv(name, "")
+			if _, err := Load(); err == nil {
+				t.Fatalf("Load() error = nil, want %s error", name)
+			}
+		})
+	}
+}
+
+func setOIDCEnvironment(t *testing.T) {
+	t.Helper()
+	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "edge-delegation")
+	t.Setenv("OIDC_AUDIENCE", "orders")
 }

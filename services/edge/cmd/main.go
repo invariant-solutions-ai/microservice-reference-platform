@@ -15,9 +15,9 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth/cognito"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/config"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/server"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth/cognito"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 

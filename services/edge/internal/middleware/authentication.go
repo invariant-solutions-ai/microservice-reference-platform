@@ -8,19 +8,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/identity"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
 type authenticationContextKey struct{}
 
 type authenticationContext struct {
-	identity    *identity.Identity
+	identity    *auth.Identity
 	accessToken string
 }
 
 type Authenticator interface {
-	Authenticate(context.Context, string) (*identity.Identity, error)
+	Authenticate(context.Context, string) (*auth.Identity, error)
 }
 
 func Authentication(
@@ -68,7 +68,7 @@ func Authentication(
 
 func IdentityFromContext(
 	ctx context.Context,
-) (*identity.Identity, bool) {
+) (*auth.Identity, bool) {
 	authentication, ok := ctx.Value(authenticationContextKey{}).(authenticationContext)
 	return authentication.identity, ok && authentication.identity != nil
 }

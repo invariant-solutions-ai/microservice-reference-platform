@@ -11,7 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
-	"github.com/invariant-solutions-ai/microservice-reference-platform/services/edge/internal/auth"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
 type fakeActor struct {

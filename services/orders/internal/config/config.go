@@ -4,10 +4,12 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
@@ -18,10 +20,13 @@ const (
 )
 
 type Config struct {
-	ServiceName string
-	Addr        string
-	LogLevel    slog.Level
-	DatabaseURL string
+	ServiceName          string
+	Addr                 string
+	LogLevel             slog.Level
+	DatabaseURL          string
+	OIDCIssuer           string
+	OIDCExchangeClientID string
+	OIDCAudience         string
 }
 
 func Load() (Config, error) {
@@ -38,6 +43,19 @@ func Load() (Config, error) {
 	logLevel := service.ParseLogLevel(os.Getenv("LOG_LEVEL"))
 	slog.Debug("LOG_LEVEL", "value", logLevel)
 
+	oidcIssuer := os.Getenv("OIDC_ISSUER")
+	if oidcIssuer == "" {
+		return Config{}, fmt.Errorf("OIDC_ISSUER is required")
+	}
+	exchangeClientID := strings.TrimSpace(os.Getenv("OIDC_EXCHANGE_CLIENT_ID"))
+	if exchangeClientID == "" {
+		return Config{}, fmt.Errorf("OIDC_EXCHANGE_CLIENT_ID is required")
+	}
+	oidcAudience := strings.TrimSpace(os.Getenv("OIDC_AUDIENCE"))
+	if oidcAudience == "" {
+		return Config{}, fmt.Errorf("OIDC_AUDIENCE is required")
+	}
+
 	host := envOrDefault("POSTGRES_HOST", "localhost")
 	port := envOrDefault("POSTGRES_PORT", "5432")
 	database := envOrDefault("POSTGRES_DATABASE", "orders")
@@ -53,10 +71,13 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		ServiceName: serviceName,
-		Addr:        addr,
-		LogLevel:    logLevel,
-		DatabaseURL: databaseURL.String(),
+		ServiceName:          serviceName,
+		Addr:                 addr,
+		LogLevel:             logLevel,
+		DatabaseURL:          databaseURL.String(),
+		OIDCIssuer:           oidcIssuer,
+		OIDCExchangeClientID: exchangeClientID,
+		OIDCAudience:         oidcAudience,
 	}, nil
 }
 
