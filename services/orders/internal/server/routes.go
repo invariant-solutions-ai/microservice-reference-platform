@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/application/orders"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
-func registerRoutes(mux *http.ServeMux, create *orders.CreateOrder, get *orders.GetOrder, ping func(context.Context) error) {
+func registerRoutes(mux *http.ServeMux, create *orders.CreateOrder, get *orders.GetOrder, ping func(context.Context) error, authenticator auth.Authenticator) {
 	mux.HandleFunc("GET /health", service.Health)
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -24,6 +25,6 @@ func registerRoutes(mux *http.ServeMux, create *orders.CreateOrder, get *orders.
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("POST /orders", createOrder(create))
-	mux.HandleFunc("GET /orders/{orderId}", getOrder(get))
+	mux.Handle("POST /orders", requireScope(authenticator, "orders/write", http.HandlerFunc(createOrder(create))))
+	mux.Handle("GET /orders/{orderId}", requireScope(authenticator, "orders/read", http.HandlerFunc(getOrder(get))))
 }

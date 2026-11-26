@@ -116,6 +116,7 @@ func TestAuthenticatorErrorTypes(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("NewAuthenticator() error = %v, want %v", err, tt.wantErr)
 			}
+
 		})
 	}
 
@@ -152,5 +153,56 @@ func TestAuthenticatorErrorTypes(t *testing.T) {
 	_, err = authenticator.Authenticate(t.Context(), raw)
 	if !errors.Is(err, ErrTokenSignature) || !errors.Is(err, keyError) {
 		t.Fatalf("signature error = %v", err)
+	}
+}
+
+func TestDelegatedAuthenticatorRequiresAudience(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
+			"kty": "RSA", "kid": "test-key", "alg": "RS256", "use": "sig",
+			"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
+			"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
+		}}})
+	}))
+	defer jwks.Close()
+	keys := oidc.NewRemoteKeySet(context.Background(), jwks.URL)
+	if _, err := NewDelegatedAuthenticator("issuer", "client", "", keys); err == nil {
+		t.Fatal("empty audience accepted")
+	}
+	authenticator, err := NewDelegatedAuthenticator("issuer", "client", "orders", keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, audience string
+		wantErr        bool
+	}{
+		{"correct audience", "orders", false},
+		{"wrong audience", "another-service", true},
+		{"missing audience", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claims := jwt.MapClaims{"iss": "issuer", "sub": "user", "client_id": "client", "token_use": "access", "exp": time.Now().Add(time.Hour).Unix()}
+			if tc.audience != "" {
+				claims["aud"] = tc.audience
+			}
+			token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+			token.Header["kid"] = "test-key"
+			raw, err := token.SignedString(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = authenticator.Authenticate(t.Context(), raw)
+			if tc.wantErr && !errors.Is(err, jwt.ErrTokenInvalidAudience) && !errors.Is(err, jwt.ErrTokenRequiredClaimMissing) {
+				t.Fatalf("Authenticate() error = %v, want audience error", err)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("Authenticate() error = %v", err)
+			}
+		})
 	}
 }

@@ -87,13 +87,13 @@ func (e *TokenExchanger) Exchange(ctx context.Context, request auth.TokenExchang
 	if result.IssuedTokenType != types.IssuedTokenTypeIdentifierTypeAccessToken || result.TokenType != types.OAuthTokenTypeTypeBearer {
 		return "", errors.New("token exchange returned a non-bearer access token")
 	}
-	granted := make(map[string]bool, len(result.Scopes))
-	for _, scope := range result.Scopes {
-		granted[scope] = true
-	}
+	requested := make(map[string]bool, len(e.scopes))
 	for _, scope := range e.scopes {
-		if !granted[scope] {
-			return "", fmt.Errorf("token exchange did not grant required scope %q", scope)
+		requested[scope] = true
+	}
+	for _, scope := range result.Scopes {
+		if !requested[scope] {
+			return "", fmt.Errorf("token exchange granted unexpected scope %q", scope)
 		}
 	}
 	return aws.ToString(result.IssuedToken), nil

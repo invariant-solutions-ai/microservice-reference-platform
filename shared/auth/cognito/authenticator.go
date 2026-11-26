@@ -35,6 +35,7 @@ type Authenticator struct {
 	issuer   string
 	clientID string
 	keys     KeyProvider
+	audience string
 }
 
 type accessTokenClaims struct {
@@ -61,6 +62,18 @@ func NewAuthenticator(issuer, clientID string, keys KeyProvider) (*Authenticator
 	return &Authenticator{issuer: issuer, clientID: clientID, keys: keys}, nil
 }
 
+func NewDelegatedAuthenticator(issuer, clientID, audience string, keys KeyProvider) (*Authenticator, error) {
+	if strings.TrimSpace(audience) == "" {
+		return nil, errors.New("delegated token audience is required")
+	}
+	authenticator, err := NewAuthenticator(issuer, clientID, keys)
+	if err != nil {
+		return nil, err
+	}
+	authenticator.audience = strings.TrimSpace(audience)
+	return authenticator, nil
+}
+
 func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*auth.Identity, error) {
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
@@ -77,7 +90,11 @@ func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*aut
 	if _, err := a.keys.VerifySignature(ctx, rawToken); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTokenSignature, err)
 	}
-	if err := jwt.NewValidator(jwt.WithIssuer(a.issuer), jwt.WithExpirationRequired()).Validate(claims); err != nil {
+	options := []jwt.ParserOption{jwt.WithIssuer(a.issuer), jwt.WithExpirationRequired()}
+	if a.audience != "" {
+		options = append(options, jwt.WithAudience(a.audience))
+	}
+	if err := jwt.NewValidator(options...).Validate(claims); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTokenClaims, err)
 	}
 	if claims.TokenUse != "access" {

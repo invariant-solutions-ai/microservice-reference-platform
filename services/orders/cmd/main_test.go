@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -69,7 +70,9 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 
 	body := `{"customerId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","items":[{"productId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","quantity":2}]}`
 	created := httptest.NewRecorder()
-	newHandler(pool).ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/orders", bytes.NewBufferString(body)))
+	createRequest := httptest.NewRequest(http.MethodPost, "/orders", bytes.NewBufferString(body))
+	createRequest.Header.Set("Authorization", "Bearer test")
+	newHandler(pool, testAuthenticator{}).ServeHTTP(created, createRequest)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body = %s", created.Code, created.Body)
 	}
@@ -81,10 +84,13 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 	}
 
 	retrieved := httptest.NewRecorder()
-	newHandler(pool).ServeHTTP(retrieved, httptest.NewRequest(http.MethodGet, "/orders/"+response.OrderID, nil))
+	getRequest := httptest.NewRequest(http.MethodGet, "/orders/"+response.OrderID, nil)
+	getRequest.Header.Set("Authorization", "Bearer test")
+	newHandler(pool, testAuthenticator{}).ServeHTTP(retrieved, getRequest)
 	if retrieved.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", retrieved.Code, retrieved.Body)
 	}
+
 	var got struct {
 		OrderID    string `json:"orderId"`
 		CustomerID string `json:"customerId"`
@@ -100,4 +106,10 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 		len(got.Items) != 1 || got.Items[0].ProductID != "cccccccc-cccc-4ccc-8ccc-cccccccccccc" || got.Items[0].Quantity != 2 {
 		t.Fatalf("unexpected retrieved order: %+v", got)
 	}
+}
+
+type testAuthenticator struct{}
+
+func (testAuthenticator) Authenticate(context.Context, string) (*auth.Identity, error) {
+	return &auth.Identity{Subject: "test", Scopes: []string{"orders/read", "orders/write"}}, nil
 }

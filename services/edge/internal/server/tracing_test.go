@@ -45,7 +45,7 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 	})
 
 	ordersServer := httptest.NewServer(otelhttp.NewHandler(
-		ordershttpapi.NewHandler(nil),
+		ordershttpapi.NewHandler(nil, testAuthenticator{}),
 		"orders",
 		otelhttp.WithTracerProvider(ordersProvider),
 	))
@@ -162,7 +162,7 @@ func TestEdgeToOrdersCreateAndRetrievePropagateTraceContext(t *testing.T) {
 type testAuthenticator struct{}
 
 func (testAuthenticator) Authenticate(context.Context, string) (*auth.Identity, error) {
-	return &auth.Identity{Subject: "test-subject"}, nil
+	return &auth.Identity{Subject: "test-subject", Scopes: []string{"orders/read", "orders/write"}}, nil
 }
 
 type testExchanger struct{}

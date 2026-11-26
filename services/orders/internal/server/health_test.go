@@ -28,7 +28,7 @@ func TestHealthEndpoints(t *testing.T) {
 		{name: "database not configured", path: "/ready", status: http.StatusServiceUnavailable},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := NewHandler(nil, nil, tt.ping)
+			handler := NewHandler(nil, nil, tt.ping, nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
 			if rec.Code != tt.status {
@@ -50,7 +50,7 @@ func TestReadyUsesRequestContextAndTimeout(t *testing.T) {
 			t.Error("ping did not receive the readiness deadline")
 		}
 		return ctx.Err()
-	})
+	}, nil)
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), key, "request"))
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil).WithContext(ctx)
@@ -71,7 +71,7 @@ func TestReadyPostgres(t *testing.T) {
 		t.Fatalf("create pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	handler := NewHandler(nil, nil, pool.Ping)
+	handler := NewHandler(nil, nil, pool.Ping, nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ready", nil))
 	if rec.Code != http.StatusOK {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
+	t.Setenv("EDGE_TOKEN_MODE", "")
 	t.Setenv("EDGE_SERVICE_NAME", "public-edge")
 	t.Setenv("EDGE_ADDR", ":9090")
 	t.Setenv("ORDERS_URL", "http://localhost:8081")
@@ -56,11 +57,53 @@ func TestLoad(t *testing.T) {
 	if cfg.OIDCClientID != "client-id" {
 		t.Errorf("OIDCClientID = %q, want %q", cfg.OIDCClientID, "client-id")
 	}
+	if cfg.TokenMode != "cognito" {
+		t.Errorf("TokenMode = %q, want cognito", cfg.TokenMode)
+	}
 	if cfg.OIDCAudience != "microservice-reference-platform" {
 		t.Errorf("OIDCAudience = %q, want %q", cfg.OIDCAudience, "microservice-reference-platform")
 	}
 	if cfg.OIDCExchangeClientID != "exchange-id" || cfg.OIDCClientSecret != "client-secret" || cfg.OIDCActorClientID != "actor-id" || cfg.OIDCActorClientSecret != "actor-secret" || len(cfg.OIDCScopes) != 3 {
 		t.Fatal("authentication configuration was not populated")
+	}
+}
+
+func TestLoadFakeTokenMode(t *testing.T) {
+	t.Setenv("ORDERS_URL", "http://localhost:8081")
+	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
+	t.Setenv("OIDC_CLIENT_ID", "client-id")
+	t.Setenv("EDGE_TOKEN_MODE", "fake")
+	t.Setenv("DEPLOYMENT_ENVIRONMENT", "local")
+	for _, name := range []string{"OIDC_EXCHANGE_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ACTOR_CLIENT_ID", "OIDC_ACTOR_CLIENT_SECRET", "OIDC_SCOPES", "OIDC_AUDIENCE", "AWS_REGION"} {
+		t.Setenv(name, "")
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.TokenMode != "fake" || cfg.OIDCIssuer == "" || cfg.OIDCClientID == "" {
+		t.Fatal("fake mode or incoming authentication configuration was not populated")
+	}
+
+	for _, tc := range []struct {
+		name  string
+		key   string
+		value string
+		want  string
+	}{
+		{"nonlocal", "DEPLOYMENT_ENVIRONMENT", "production", "DEPLOYMENT_ENVIRONMENT"},
+		{"unset environment", "DEPLOYMENT_ENVIRONMENT", "", "DEPLOYMENT_ENVIRONMENT"},
+		{"unknown mode", "EDGE_TOKEN_MODE", "typo", "EDGE_TOKEN_MODE"},
+		{"missing issuer", "OIDC_ISSUER", "", "OIDC_ISSUER"},
+		{"missing client", "OIDC_CLIENT_ID", "", "OIDC_CLIENT_ID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load() error = %v, want %s error", err, tc.want)
+			}
+		})
 	}
 }
 

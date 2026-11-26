@@ -27,6 +27,8 @@ type Config struct {
 	OIDCIssuer           string
 	OIDCExchangeClientID string
 	OIDCAudience         string
+	TokenMode            string
+	FakeJWKSURL          string
 }
 
 func Load() (Config, error) {
@@ -43,17 +45,37 @@ func Load() (Config, error) {
 	logLevel := service.ParseLogLevel(os.Getenv("LOG_LEVEL"))
 	slog.Debug("LOG_LEVEL", "value", logLevel)
 
+	mode := strings.TrimSpace(os.Getenv("ORDERS_TOKEN_MODE"))
+	if mode == "" {
+		mode = "cognito"
+	}
 	oidcIssuer := os.Getenv("OIDC_ISSUER")
-	if oidcIssuer == "" {
-		return Config{}, fmt.Errorf("OIDC_ISSUER is required")
-	}
 	exchangeClientID := strings.TrimSpace(os.Getenv("OIDC_EXCHANGE_CLIENT_ID"))
-	if exchangeClientID == "" {
-		return Config{}, fmt.Errorf("OIDC_EXCHANGE_CLIENT_ID is required")
-	}
 	oidcAudience := strings.TrimSpace(os.Getenv("OIDC_AUDIENCE"))
-	if oidcAudience == "" {
-		return Config{}, fmt.Errorf("OIDC_AUDIENCE is required")
+	fakeJWKSURL := ""
+	switch mode {
+	case "cognito":
+		if oidcIssuer == "" {
+			return Config{}, fmt.Errorf("OIDC_ISSUER is required")
+		}
+		if exchangeClientID == "" {
+			return Config{}, fmt.Errorf("OIDC_EXCHANGE_CLIENT_ID is required")
+		}
+		if oidcAudience == "" {
+			return Config{}, fmt.Errorf("OIDC_AUDIENCE is required")
+		}
+	case "fake":
+		if os.Getenv("DEPLOYMENT_ENVIRONMENT") != "local" {
+			return Config{}, fmt.Errorf("fake ORDERS_TOKEN_MODE requires DEPLOYMENT_ENVIRONMENT=local")
+		}
+		fakeJWKSURL = envOrDefault("ORDERS_FAKE_JWKS_URL", "http://localhost:8080/.well-known/jwks.json")
+		parsed, err := url.Parse(fakeJWKSURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+			parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+			return Config{}, fmt.Errorf("ORDERS_FAKE_JWKS_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
+		}
+	default:
+		return Config{}, fmt.Errorf("ORDERS_TOKEN_MODE must be cognito or fake")
 	}
 
 	host := envOrDefault("POSTGRES_HOST", "localhost")
@@ -78,6 +100,8 @@ func Load() (Config, error) {
 		OIDCIssuer:           oidcIssuer,
 		OIDCExchangeClientID: exchangeClientID,
 		OIDCAudience:         oidcAudience,
+		TokenMode:            mode,
+		FakeJWKSURL:          fakeJWKSURL,
 	}, nil
 }
 

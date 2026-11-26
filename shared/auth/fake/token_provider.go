@@ -31,13 +31,26 @@ type TokenProvider struct {
 var _ auth.TokenProvider = (*TokenProvider)(nil)
 
 func NewTokenProvider(clientID string, scopes []string) (*TokenProvider, error) {
-	clientID = strings.TrimSpace(clientID)
-	if clientID == "" {
+	if strings.TrimSpace(clientID) == "" {
 		return nil, errors.New("fake client ID is required")
 	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return nil, fmt.Errorf("generate local signing key: %w", err)
+	}
+	return NewTokenProviderWithKey(clientID, scopes, key)
+}
+
+func NewTokenProviderWithKey(clientID string, scopes []string, key *rsa.PrivateKey) (*TokenProvider, error) {
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" {
+		return nil, errors.New("fake client ID is required")
+	}
+	if key == nil {
+		return nil, errors.New("fake signing key is required")
+	}
+	if err := key.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid fake signing key: %w", err)
 	}
 	fingerprint := sha256.Sum256(x509.MarshalPKCS1PublicKey(&key.PublicKey))
 	return &TokenProvider{

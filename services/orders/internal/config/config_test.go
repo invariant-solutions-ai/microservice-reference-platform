@@ -5,6 +5,7 @@ package config
 
 import (
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -120,7 +121,34 @@ func TestLoadRequiresOIDCSettings(t *testing.T) {
 
 func setOIDCEnvironment(t *testing.T) {
 	t.Helper()
+	t.Setenv("ORDERS_TOKEN_MODE", "")
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.com")
 	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "edge-delegation")
 	t.Setenv("OIDC_AUDIENCE", "orders")
+}
+
+func TestLoadLocalFakeVerification(t *testing.T) {
+	t.Setenv("ORDERS_TOKEN_MODE", "fake")
+	t.Setenv("DEPLOYMENT_ENVIRONMENT", "local")
+	t.Setenv("ORDERS_FAKE_JWKS_URL", "http://localhost:8080/.well-known/jwks.json")
+	t.Setenv("OIDC_ISSUER", "")
+	t.Setenv("OIDC_EXCHANGE_CLIENT_ID", "")
+	t.Setenv("OIDC_AUDIENCE", "")
+	cfg, err := Load()
+	if err != nil || cfg.TokenMode != "fake" || cfg.FakeJWKSURL == "" {
+		t.Fatalf("Load() = %#v, %v", cfg, err)
+	}
+	for _, tc := range []struct{ name, key, value, want string }{
+		{"nonlocal", "DEPLOYMENT_ENVIRONMENT", "production", "DEPLOYMENT_ENVIRONMENT"},
+		{"invalid mode", "ORDERS_TOKEN_MODE", "typo", "ORDERS_TOKEN_MODE"},
+		{"invalid URL", "ORDERS_FAKE_JWKS_URL", "file:///tmp/keys", "ORDERS_FAKE_JWKS_URL"},
+		{"credentials in URL", "ORDERS_FAKE_JWKS_URL", "http://user:pass@localhost/keys", "ORDERS_FAKE_JWKS_URL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load() error = %v, want %s error", err, tc.want)
+			}
+		})
+	}
 }

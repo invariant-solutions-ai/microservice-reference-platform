@@ -4,9 +4,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -26,13 +28,13 @@ func getOrder(
 				order.ErrInvalidOrderID,
 				err,
 			)
-			handleGetOrderError(w, err)
+			handleGetOrderError(r.Context(), w, err)
 			return
 		}
 
 		order, err := get.Execute(r.Context(), id)
 		if err != nil {
-			handleGetOrderError(w, err)
+			handleGetOrderError(r.Context(), w, err)
 			return
 		}
 
@@ -49,6 +51,7 @@ func getOrder(
 }
 
 func handleGetOrderError(
+	ctx context.Context,
 	w http.ResponseWriter,
 	err error,
 ) {
@@ -68,6 +71,7 @@ func handleGetOrderError(
 		)
 
 	default:
+		slog.ErrorContext(ctx, "failed to get order", "error", err)
 		service.WriteProblem(
 			w,
 			http.StatusInternalServerError,

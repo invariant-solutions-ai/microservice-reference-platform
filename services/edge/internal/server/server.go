@@ -28,6 +28,11 @@ func NewHandler(
 	// define your routes
 	registerHealthRoutes(root)
 	registerAPIRoutes(api, orders)
+	if keys, ok := tokenExchanger.(interface {
+		ServeJWKS(http.ResponseWriter, *http.Request)
+	}); ok {
+		root.HandleFunc("GET /.well-known/jwks.json", keys.ServeJWKS)
+	}
 
 	protectedAPI := middleware.Authentication(
 		authenticator,

@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -31,6 +32,8 @@ type Config struct {
 	OIDCAudience          string
 	OIDCScopes            []string
 	AWSRegion             string
+	TokenMode             string
+	LocalClientAuth       bool
 	LogLevel              slog.Level
 }
 
@@ -68,21 +71,50 @@ func Load() (Config, error) {
 		)
 	}
 
+	tokenMode := strings.TrimSpace(os.Getenv("EDGE_TOKEN_MODE"))
+	if tokenMode == "" {
+		tokenMode = "cognito"
+	}
+	if tokenMode != "cognito" && tokenMode != "fake" {
+		return cfg, fmt.Errorf("EDGE_TOKEN_MODE must be cognito or fake")
+	}
+	localClientAuth := os.Getenv("EDGE_LOCAL_CLIENT_AUTH")
+	if localClientAuth != "" && localClientAuth != "fake" {
+		return cfg, fmt.Errorf("EDGE_LOCAL_CLIENT_AUTH must be empty or fake")
+	}
+	if localClientAuth == "fake" {
+		host, _, err := net.SplitHostPort(addr)
+		ip := net.ParseIP(host)
+		if os.Getenv("DEPLOYMENT_ENVIRONMENT") != "local" || tokenMode != "fake" ||
+			err != nil || ip == nil || !ip.IsLoopback() {
+			return cfg, fmt.Errorf("fake EDGE_LOCAL_CLIENT_AUTH requires local environment, fake exchange, and a loopback EDGE_ADDR")
+		}
+	}
 	oidcIssuer := os.Getenv("OIDC_ISSUER")
-	if oidcIssuer == "" {
-		return cfg, fmt.Errorf(
-			"OIDC_ISSUER is required",
-		)
-	}
-	slog.Debug("OIDC_ISSUER", "value", oidcIssuer)
-
 	oidcClientID := os.Getenv("OIDC_CLIENT_ID")
-	if oidcClientID == "" {
-		return cfg, fmt.Errorf(
-			"OIDC_CLIENT_ID is required",
-		)
+	if localClientAuth != "fake" {
+		if oidcIssuer == "" {
+			return cfg, fmt.Errorf("OIDC_ISSUER is required")
+		}
+		if oidcClientID == "" {
+			return cfg, fmt.Errorf("OIDC_CLIENT_ID is required")
+		}
 	}
-	slog.Debug("OIDC_CLIENT_ID", "value", oidcClientID)
+	if tokenMode == "fake" {
+		if os.Getenv("DEPLOYMENT_ENVIRONMENT") != "local" {
+			return cfg, fmt.Errorf("fake EDGE_TOKEN_MODE requires DEPLOYMENT_ENVIRONMENT=local")
+		}
+		return Config{
+			ServiceName:     serviceName,
+			Addr:            addr,
+			OrdersURL:       ordersURL,
+			OIDCIssuer:      oidcIssuer,
+			OIDCClientID:    oidcClientID,
+			TokenMode:       tokenMode,
+			LocalClientAuth: localClientAuth == "fake",
+			LogLevel:        service.ParseLogLevel(os.Getenv("LOG_LEVEL")),
+		}, nil
+	}
 
 	exchangeClientID := strings.TrimSpace(os.Getenv("OIDC_EXCHANGE_CLIENT_ID"))
 	if exchangeClientID == "" {
@@ -144,6 +176,7 @@ func Load() (Config, error) {
 		OIDCScopes:            strings.Fields(oidcScopes),
 		OIDCAudience:          oidcAudience,
 		AWSRegion:             awsRegion,
+		TokenMode:             tokenMode,
 		LogLevel:              logLevel,
 	}, nil
 }

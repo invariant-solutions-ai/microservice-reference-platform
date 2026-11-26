@@ -69,7 +69,7 @@ func TestGetOrder(t *testing.T) {
 
 	getOrder := orders.NewGetOrder(repository)
 
-	handler := NewHandler(
+	handler := newTestHandler(
 		createOrder,
 		getOrder,
 		nil,
@@ -174,7 +174,7 @@ func TestGetOrderReturnsBadRequestForInvalidOrderID(t *testing.T) {
 
 	getOrder := orders.NewGetOrder(repository)
 
-	handler := NewHandler(
+	handler := newTestHandler(
 		createOrder,
 		getOrder,
 		nil,
@@ -217,7 +217,7 @@ func TestGetOrderReturnsNotFound(t *testing.T) {
 
 	getOrder := orders.NewGetOrder(repository)
 
-	handler := NewHandler(
+	handler := newTestHandler(
 		createOrder,
 		getOrder,
 		nil,

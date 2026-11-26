@@ -1,4 +1,4 @@
-.PHONY: build test test-race fmt format-check vet tidy run-edge run-orders license license-check pre-commit
+.PHONY: build test test-race fmt format-check vet tidy run-edge run-orders local-token license license-check pre-commit
 
 build:
 	go -C shared/observability build ./...
@@ -42,10 +42,13 @@ tidy:
 	go -C services/orders mod tidy
 
 run-edge:
-	go run ./services/edge/cmd
+	go run ./services/edge/cmd -local
 
 run-orders:
-	go run ./services/orders/cmd
+	go run ./services/orders/cmd -local
+
+local-token:
+	@go run ./services/edge/cmd/local-token
 
 license:
 	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/license.ps1 -Fix

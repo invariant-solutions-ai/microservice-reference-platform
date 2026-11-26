@@ -50,8 +50,9 @@ suitable for deployed environments. Edge still requires a valid Cognito access
 token and reachable Cognito JWKS for incoming requests.
 
 The default `EDGE_TOKEN_MODE=cognito` retains the real exchange. Compose selects
-the corresponding Orders mode automatically. When running binaries outside
-Compose, also set `ORDERS_TOKEN_MODE=fake`; Orders fetches Edge's keys from
+the corresponding Orders mode automatically. When running binaries manually
+outside Compose with fake exchange and Cognito client authentication, also set
+`ORDERS_TOKEN_MODE=fake`; Orders fetches Edge's keys from
 `http://localhost:8080/.well-known/jwks.json` by default. Override this with
 `ORDERS_FAKE_JWKS_URL` if needed. Fake mode does not require exchange or actor
 credentials, scopes, audience, or AWS region.
@@ -129,6 +130,23 @@ In separate terminals, run:
 make run-edge
 make run-orders
 ```
+
+These Make targets use local fake client authentication and delegation, without
+Cognito. They bind Edge and Orders to `127.0.0.1:8080` and `127.0.0.1:8081`.
+After Edge starts, obtain a one-hour local token and test a read in PowerShell:
+
+```powershell
+$token = make local-token
+curl.exe -i -H "Authorization: Bearer $token" http://localhost:8080/api/v1/orders/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+```
+
+The token has both Orders scopes; a `404` confirms authorization succeeded if
+the example order does not exist. To request fewer scopes, use
+`go run ./services/edge/cmd/local-token -scope "orders/read"`. Edge creates a
+local client signing key in the current user's cache directory; anyone who can
+read it can mint local tokens. Never use these local modes in deployed systems.
+The `make` targets force local mode; run the service binaries without `-local`
+to use Cognito configuration instead.
 
 The Orders service defaults to PostgreSQL TLS verification
 (`PGSSLMODE=verify-full`). The example `.env` sets `PGSSLMODE=disable` only for

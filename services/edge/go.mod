@@ -6,6 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
 	github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.0
 	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/invariant-solutions-ai/microservice-reference-platform/services/orders v0.0.0
 	github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth v0.0.0
@@ -36,7 +37,6 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/invariant-solutions-ai/microservice-reference-platform/shared/observability v0.0.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect

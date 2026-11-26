@@ -4,9 +4,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/application/orders"
@@ -58,7 +60,7 @@ func createOrder(
 			},
 		)
 		if err != nil {
-			handleCreateOrderError(w, err)
+			handleCreateOrderError(r.Context(), w, err)
 			return
 		}
 
@@ -75,6 +77,7 @@ func createOrder(
 }
 
 func handleCreateOrderError(
+	ctx context.Context,
 	w http.ResponseWriter,
 	err error,
 ) {
@@ -115,6 +118,7 @@ func handleCreateOrderError(
 		)
 
 	default:
+		slog.ErrorContext(ctx, "failed to create order", "error", err)
 		service.WriteProblem(
 			w,
 			http.StatusInternalServerError,
