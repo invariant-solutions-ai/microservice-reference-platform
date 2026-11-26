@@ -3,7 +3,7 @@ go 1.27.4
 use (
 	./services/edge
 	./services/orders
+	./shared/auth
 	./shared/observability
 	./shared/service
-	./shared/auth
 )

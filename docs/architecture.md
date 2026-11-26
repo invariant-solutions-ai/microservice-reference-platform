@@ -53,7 +53,7 @@ This avoids premature coupling between services.
 Responsibilities:
 
 - receive external HTTP requests;
-- authenticate callers when authentication is introduced;
+- authenticate callers and exchange delegated tokens;
 - establish request correlation;
 - apply edge-level policies;
 - route requests to the appropriate service; and
@@ -69,7 +69,7 @@ Responsibilities:
 - validate Orders business rules;
 - expose the Orders HTTP API;
 - persist Orders data; and
-- enforce domain-specific authorization when it is introduced.
+- verify delegated tokens and enforce read/write scopes.
 
 ### PostgreSQL
 
@@ -80,13 +80,13 @@ Only the Orders service accesses the Orders database directly.
 ## Initial Request Flow
 
 1. A client sends an Orders request to the edge service.
-2. The edge service applies boundary-level middleware and determines the destination route.
+2. The edge service authenticates the caller and exchanges its token for a delegated token.
 3. The edge service forwards the request to the Orders service.
-4. The Orders service executes application and domain behavior.
+4. The Orders service verifies the token and checks the scope before executing application behavior.
 5. The Orders service reads or writes PostgreSQL repository data as required.
 6. The response returns through the edge service to the client.
 
-Authentication will be added as a later milestone. Until then, the architecture preserves the location where authentication belongs without introducing a fake production identity solution.
+Local fake token exchange is explicitly opt-in and is not suitable for deployed environments.
 
 ## Dependency Rules
 
@@ -139,8 +139,6 @@ Directories are added when their corresponding implementation milestone begins r
 
 The following capabilities are intentionally outside the initial vertical slice:
 
-- real OIDC/OAuth authentication;
-- domain authorization;
 - asynchronous messaging;
 - Kafka or another event broker;
 - transactional outbox;

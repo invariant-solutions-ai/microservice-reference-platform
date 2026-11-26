@@ -5,9 +5,9 @@ and separate user, delegation, and machine-to-machine actor clients. Token
 exchange must be enabled for the AWS account. Cognito charges may apply.
 
 The user client uses the authorization-code flow with PKCE. An administrator
-must create and confirm a user; self-registration is disabled. The subject
-token must include both `orders/read` and `orders/write`, because Edge requests
-both for each exchange. The default callback is
+must create and confirm a user; self-registration is disabled. Edge requests
+both `orders/read` and `orders/write`, but Orders only permits operations whose
+scope is granted to the subject. The default callback is
 `http://localhost:3000/callback`; override `callback_url` when needed.
 
 Both confidential clients also permit the OAuth client-credentials grant,

@@ -19,10 +19,10 @@ behind a thin HTTP edge service.
 - Go unit and integration tests and CI checks for build quality, dependencies,
   known Go vulnerabilities, and container behavior.
 
-Edge and Orders authentication use Cognito; authorization, asynchronous
-messaging, Kubernetes deployment, and production secret management are not
-implemented. Do not expose the sample services to untrusted networks or use
-the Compose credentials in a deployed environment. See [Deferred
+Edge authentication uses Cognito; Orders verifies delegated tokens and enforces
+read/write scopes. Asynchronous messaging, Kubernetes deployment, and production
+secret management are not implemented. Do not expose the sample services to
+untrusted networks or use the Compose credentials in a deployed environment. See [Deferred
 Capabilities](docs/architecture.md#deferred-capabilities) for the current
 scope.
 
@@ -36,14 +36,30 @@ enabled for token-exchange delegation. `OIDC_ACTOR_CLIENT_ID` and
 `OIDC_ACTOR_CLIENT_SECRET` identify a separate machine-to-machine app client
 with `ALLOW_CLIENT_TOKEN_AUTH`. Set `OIDC_SCOPES` to the space-separated
 downstream scopes, `OIDC_AUDIENCE` to `orders`, and `AWS_REGION` to the user
-pool's region. Orders validates the delegated token against the issuer,
-audience, and `OIDC_EXCHANGE_CLIENT_ID`. The subject and exchange client must
-allow the requested scopes. Never commit real secrets.
+pool's region. The exchange is limited to the subject's granted scopes; Orders
+requires `orders/read` for reads and `orders/write` for writes. Never commit real
+secrets.
+
+To fake downstream token acquisition locally, set `DEPLOYMENT_ENVIRONMENT=local`
+and `EDGE_TOKEN_MODE=fake` in `.env`. The fake exchanger derives a new JWT
+from the incoming subject and scopes, with an `orders` audience and the same
+expiration. Edge publishes the public key at `/.well-known/jwks.json`; Orders
+uses it to verify the locally signed token before checking its scopes. The
+private key changes on Edge restart. This local HTTP key exchange is not
+suitable for deployed environments. Edge still requires a valid Cognito access
+token and reachable Cognito JWKS for incoming requests.
+
+The default `EDGE_TOKEN_MODE=cognito` retains the real exchange. Compose selects
+the corresponding Orders mode automatically. When running binaries outside
+Compose, also set `ORDERS_TOKEN_MODE=fake`; Orders fetches Edge's keys from
+`http://localhost:8080/.well-known/jwks.json` by default. Override this with
+`ORDERS_FAKE_JWKS_URL` if needed. Fake mode does not require exchange or actor
+credentials, scopes, audience, or AWS region.
 
 From the repository root, build and start the platform:
 
 ```sh
-docker compose -f deployments/compose/compose.yaml up -d --build
+docker compose --env-file .env -f deployments/compose/compose.yaml up -d --build
 ```
 
 The edge service is available at `http://localhost:8080`; the Orders service is
@@ -90,7 +106,7 @@ PostgreSQL data persists in the `postgres-data` volume across restarts. Stop
 the platform with:
 
 ```sh
-docker compose -f deployments/compose/compose.yaml down
+docker compose --env-file .env -f deployments/compose/compose.yaml down
 ```
 
 This keeps the database volume. Add `--volumes` only when you intend to delete
@@ -104,7 +120,7 @@ Go `1.27.4` is required. If you do not already have a local `.env`, copy
 file when started from the root. Start the database, migration job, and collector:
 
 ```sh
-docker compose -f deployments/compose/compose.yaml up -d postgres migrate otel-collector
+docker compose --env-file .env -f deployments/compose/compose.yaml up -d postgres migrate otel-collector
 ```
 
 In separate terminals, run:

@@ -10,6 +10,8 @@ services:
     environment:
       ORDERS_URL: http://orders:8081
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-}
+      EDGE_TOKEN_MODE: ${EDGE_TOKEN_MODE:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_EXCHANGE_CLIENT_ID: ${OIDC_EXCHANGE_CLIENT_ID:-}
@@ -43,6 +45,9 @@ services:
       OIDC_EXCHANGE_CLIENT_ID: ${OIDC_EXCHANGE_CLIENT_ID:-}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-}
+      ORDERS_TOKEN_MODE: ${EDGE_TOKEN_MODE:-cognito}
+      ORDERS_FAKE_JWKS_URL: http://edge:8080/.well-known/jwks.json
     ports:
       - "127.0.0.1:${ORDERS_PORT:-8081}:8081"
     depends_on:

@@ -7,12 +7,16 @@ same routes minus `/api/v1`.
 
 The edge Orders endpoints require a Cognito access token in the `Authorization:
 Bearer <token>` header. The edge exchanges it for a delegated token before
-forwarding. Orders does not authenticate direct requests; do not expose it to
-untrusted networks.
+forwarding. Orders validates the delegated token's signature, issuer, client
+ID, audience, and expiry before enforcing scopes on both direct and forwarded
+requests. Missing or invalid tokens return `401 Unauthorized`; valid tokens
+without the required scope return `403 Forbidden`.
 
 ## Create an order
 
 `POST /api/v1/orders` (edge) or `POST /orders` (Orders service)
+
+Requires the `orders/write` scope.
 
 Request body:
 
@@ -56,6 +60,8 @@ returns `409 Conflict`. Unexpected failures return `500 Internal Server Error`.
 
 `GET /api/v1/orders/{orderId}` (edge) or `GET /orders/{orderId}` (Orders
 service)
+
+Requires the `orders/read` scope.
 
 `orderId` must be a UUID. A found order returns `200 OK` with the same response
 shape as order creation. An invalid UUID returns `400 Bad Request`; an unknown
