@@ -148,7 +148,7 @@ The following capabilities are intentionally outside the initial vertical slice:
 - production secret management;
 - load and resilience testing.
 
-The platform has distributed trace propagation and OTLP export through OpenTelemetry. Local Compose includes a collector that logs received traces, but no tracing backend.
+The platform has distributed trace propagation and OTLP trace and metric export through OpenTelemetry. Local Compose includes a collector that logs received traces and metrics, but no telemetry backend. See the [metrics reference](../README.md#metrics) for instruments and bounded attributes.
 
 They will be introduced through separate architecture decisions and commit-sized changes when the project reaches those milestones.
 

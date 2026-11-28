@@ -18,6 +18,7 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/observability"
 	"github.com/joho/godotenv"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 const (
@@ -151,7 +152,7 @@ func Run(serviceName, addr string, handler http.Handler) error {
 func newHTTPServer(serviceName, addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:           addr,
-		Handler:        otelhttp.NewHandler(logRequests(handler), serviceName),
+		Handler:        otelhttp.NewHandler(logRequests(handler), serviceName, otelhttp.WithMeterProvider(noop.NewMeterProvider())),
 		ReadTimeout:    readHeaderTimeout,
 		WriteTimeout:   shutdownTimeout,
 		MaxHeaderBytes: 1 << 20,

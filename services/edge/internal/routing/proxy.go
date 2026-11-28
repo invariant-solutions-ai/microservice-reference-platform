@@ -10,6 +10,10 @@ import (
 	"net/url"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 // NewProxy creates a reverse proxy to the specified target URL.
@@ -17,15 +21,29 @@ func NewReverseProxy(
 	target *url.URL,
 ) http.Handler {
 	slog.Debug("Creating reverse proxy for target", "target", target.String())
+	failures, err := otel.Meter("services/edge/routing").Int64Counter("edge.upstream.failures", metric.WithDescription("Edge upstream transport and HTTP 5xx failures"))
+	if err != nil {
+		otel.Handle(err)
+		failures = noop.Int64Counter{}
+	}
 	return &httputil.ReverseProxy{
-		Transport: otelhttp.NewTransport(http.DefaultTransport),
+		Transport: otelhttp.NewTransport(http.DefaultTransport, otelhttp.WithMeterProvider(noop.NewMeterProvider())),
 		Rewrite: func(req *httputil.ProxyRequest) {
 			slog.DebugContext(req.In.Context(), "Rewriting request for proxy", "original_path", req.In.URL.Path, "target", target.String())
 			req.SetURL(target)
 			slog.DebugContext(req.Out.Context(), "Request URL set for proxy", "new_path", req.Out.URL.Path)
 			req.SetXForwarded()
 		},
-		ErrorHandler: proxyErrorHandler,
+		ModifyResponse: func(response *http.Response) error {
+			if response.StatusCode >= 500 && response.StatusCode < 600 {
+				failures.Add(response.Request.Context(), 1, metric.WithAttributes(attribute.String("failure.type", "http_5xx")))
+			}
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			failures.Add(r.Context(), 1, metric.WithAttributes(attribute.String("failure.type", "transport")))
+			proxyErrorHandler(w, r, err)
+		},
 	}
 }
 

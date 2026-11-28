@@ -13,7 +13,7 @@ behind a thin HTTP edge service.
 - An HTTP edge service that routes Orders requests.
 - An Orders service with domain and application layers and PostgreSQL persistence.
 - Shared structured logging, graceful HTTP server lifecycle, and OpenTelemetry
-  trace-context propagation and OTLP export.
+  trace-context propagation and OTLP trace and metric export.
 - A local Docker Compose environment with PostgreSQL migrations and an
   OpenTelemetry Collector.
 - Go unit and integration tests and CI checks for build quality, dependencies,
@@ -67,7 +67,7 @@ The edge service is available at `http://localhost:8080`; the Orders service is
 also exposed directly at `http://localhost:8081` for local development. Compose
 binds these ports to loopback. It starts PostgreSQL, applies the Orders schema
 migration, and starts the OpenTelemetry Collector. The collector logs received
-traces; no tracing backend is included.
+traces and metrics; no telemetry backend is included.
 
 Check service health and readiness:
 
@@ -152,6 +152,29 @@ The Orders service defaults to PostgreSQL TLS verification
 (`PGSSLMODE=verify-full`). The example `.env` sets `PGSSLMODE=disable` only for
 the local Compose database. Keep TLS verification enabled for remote databases.
 The sample database password is for local development only.
+
+## Metrics
+
+Both services export OTLP HTTP metrics, using the same standard endpoint
+configuration as traces. The default export interval is 60 seconds; set
+`OTEL_METRIC_EXPORT_INTERVAL` in milliseconds to change it (in the environment
+or `.env` for Compose). With Compose,
+inspect metrics with `docker compose --env-file .env -f deployments/compose/compose.yaml logs otel-collector`.
+
+| Metric | Meaning |
+| --- | --- |
+| `http.server.request.count` | HTTP requests by method, route, status, and result |
+| `http.server.request.duration` | HTTP request duration in seconds, with the same attributes |
+| `edge.upstream.failures` | Upstream transport errors and HTTP 5xx responses |
+| `cognito.token_exchange.failures` | Failed real Cognito exchange attempts, including actor-token and validation failures |
+| `orders.postgresql.operation.duration` | Duration in seconds of each Orders `get`, `save`, or readiness `ping` |
+| `orders.postgresql.operation.failures` | Failed repository operations, including conflicts and cancellations |
+
+Repository results distinguish `success`, `not_found`, `conflict`, and `error`;
+not-found reads are not counted as failures. HTTP routes are registered
+templates, not raw paths, and unknown methods are grouped as `_OTHER`. Metrics
+do not use order IDs, customer IDs, tokens, error messages, or trace IDs as
+attributes. Fake local exchanges do not increment the Cognito failure counter.
 
 ## Development and CI
 

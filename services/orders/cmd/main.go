@@ -81,7 +81,7 @@ func newHandler(pool *pgxpool.Pool, authenticator auth.Authenticator) http.Handl
 	repository := postgres.NewOrderRepository(pool)
 	createOrder := orders.NewCreateOrder(repository, uuid.New, time.Now)
 	getOrder := orders.NewGetOrder(repository)
-	return server.NewHandler(createOrder, getOrder, pool.Ping, authenticator)
+	return server.NewHandler(createOrder, getOrder, repository.Ping, authenticator)
 }
 
 func newAuthenticator(cfg config.Config) (auth.Authenticator, error) {

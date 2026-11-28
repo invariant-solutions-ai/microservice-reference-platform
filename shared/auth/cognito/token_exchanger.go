@@ -13,6 +13,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 var (
@@ -32,6 +35,7 @@ type TokenExchanger struct {
 	clientSecret string
 	audience     string
 	scopes       []string
+	failures     metric.Int64Counter
 }
 
 var _ auth.TokenExchanger = (*TokenExchanger)(nil)
@@ -51,10 +55,20 @@ func NewTokenExchanger(client derivedTokenAPI, actor auth.TokenProvider, clientI
 	if len(normalized) == 0 {
 		return nil, errors.New("at least one Orders delegated scope is required")
 	}
-	return &TokenExchanger{client: client, actor: actor, clientID: clientID, clientSecret: clientSecret, audience: audience, scopes: normalized}, nil
+	failures, err := otel.Meter("shared/auth/cognito").Int64Counter("cognito.token_exchange.failures", metric.WithDescription("Failed Cognito token exchange attempts"))
+	if err != nil {
+		otel.Handle(err)
+		failures = noop.Int64Counter{}
+	}
+	return &TokenExchanger{client: client, actor: actor, clientID: clientID, clientSecret: clientSecret, audience: audience, scopes: normalized, failures: failures}, nil
 }
 
-func (e *TokenExchanger) Exchange(ctx context.Context, request auth.TokenExchangeRequest) (string, error) {
+func (e *TokenExchanger) Exchange(ctx context.Context, request auth.TokenExchangeRequest) (_ string, exchangeErr error) {
+	defer func() {
+		if exchangeErr != nil {
+			e.failures.Add(ctx, 1)
+		}
+	}()
 	subject := strings.TrimSpace(request.SubjectToken)
 	if subject == "" {
 		return "", ErrSubjectTokenRequired

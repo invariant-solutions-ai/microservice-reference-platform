@@ -7,11 +7,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
 )
@@ -19,7 +24,9 @@ import (
 const uniqueViolationCode = "23505"
 
 type OrderRepository struct {
-	pool *pgxpool.Pool
+	pool     *pgxpool.Pool
+	duration metric.Float64Histogram
+	failures metric.Int64Counter
 }
 
 var _ order.Repository = (*OrderRepository)(nil)
@@ -27,15 +34,29 @@ var _ order.Repository = (*OrderRepository)(nil)
 func NewOrderRepository(
 	pool *pgxpool.Pool,
 ) *OrderRepository {
+	meter := otel.Meter("services/orders/postgres")
+	duration, err := meter.Float64Histogram("orders.postgresql.operation.duration", metric.WithUnit("s"), metric.WithDescription("Orders PostgreSQL repository operation duration"),
+		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10))
+	if err != nil {
+		otel.Handle(err)
+		duration = noop.Float64Histogram{}
+	}
+	failures, err := meter.Int64Counter("orders.postgresql.operation.failures", metric.WithDescription("Failed Orders PostgreSQL repository operations"))
+	if err != nil {
+		otel.Handle(err)
+		failures = noop.Int64Counter{}
+	}
 	return &OrderRepository{
-		pool: pool,
+		pool: pool, duration: duration, failures: failures,
 	}
 }
 
 func (r *OrderRepository) Save(
 	ctx context.Context,
 	o *order.Order,
-) error {
+) (saveErr error) {
+	start := time.Now()
+	defer func() { r.recordOperation(ctx, "save", start, saveErr) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -112,7 +133,9 @@ func (r *OrderRepository) Save(
 func (r *OrderRepository) Get(
 	ctx context.Context,
 	orderID uuid.UUID,
-) (*order.Order, error) {
+) (_ *order.Order, getErr error) {
+	start := time.Now()
+	defer func() { r.recordOperation(ctx, "get", start, getErr) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -216,6 +239,33 @@ func (r *OrderRepository) Get(
 	}
 
 	return o, nil
+}
+
+func (r *OrderRepository) Ping(ctx context.Context) (pingErr error) {
+	start := time.Now()
+	defer func() { r.recordOperation(ctx, "ping", start, pingErr) }()
+	return r.pool.Ping(ctx)
+}
+
+func (r *OrderRepository) recordOperation(ctx context.Context, operation string, start time.Time, err error) {
+	result := "success"
+	switch {
+	case errors.Is(err, order.ErrOrderNotFound):
+		result = "not_found"
+	case errors.Is(err, order.ErrOrderAlreadyExists):
+		result = "conflict"
+	case err != nil:
+		result = "error"
+	}
+	attrs := metric.WithAttributes(
+		attribute.String("db.system.name", "postgresql"),
+		attribute.String("db.operation.name", operation),
+		attribute.String("result", result),
+	)
+	r.duration.Record(ctx, time.Since(start).Seconds(), attrs)
+	if err != nil && result != "not_found" {
+		r.failures.Add(ctx, 1, attrs)
+	}
 }
 
 func translateSaveError(

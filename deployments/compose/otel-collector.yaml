@@ -10,9 +10,14 @@ receivers:
 exporters:
   debug:
     verbosity: basic
+  debug/metrics:
+    verbosity: detailed
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      exporters: [debug/metrics]
