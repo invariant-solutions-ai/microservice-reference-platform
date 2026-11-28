@@ -14,7 +14,7 @@ behind a thin HTTP edge service.
 - An Orders service with domain and application layers and PostgreSQL persistence.
 - Shared structured logging, graceful HTTP server lifecycle, and OpenTelemetry
   trace-context propagation and OTLP trace and metric export.
-- A local Docker Compose environment with PostgreSQL migrations and an
+- A local Docker Compose environment with PostgreSQL migrations, Kafka, and an
   OpenTelemetry Collector.
 - Go unit and integration tests and CI checks for build quality, dependencies,
   known Go vulnerabilities, and container behavior.
@@ -66,8 +66,11 @@ docker compose --env-file .env -f deployments/compose/compose.yaml up -d --build
 The edge service is available at `http://localhost:8080`; the Orders service is
 also exposed directly at `http://localhost:8081` for local development. Compose
 binds these ports to loopback. It starts PostgreSQL, applies the Orders schema
-migration, and starts the OpenTelemetry Collector. The collector logs received
-traces and metrics; no telemetry backend is included.
+migration, and starts Kafka and the OpenTelemetry Collector. Kafka is available
+at `localhost:9092` on the host and `kafka:9092` to Compose services. It is a
+single-node, plaintext broker for local development; the services do not yet
+publish or consume events. The collector logs received traces and metrics; no
+telemetry backend is included.
 
 Check service health and readiness:
 
@@ -103,16 +106,17 @@ curl -i -H "Authorization: Bearer REPLACE_WITH_COGNITO_ACCESS_TOKEN" \
 See the [Orders API reference](docs/api.md) for routes, request validation, and
 error responses.
 
-PostgreSQL data persists in the `postgres-data` volume across restarts. Stop
-the platform with:
+PostgreSQL and Kafka data persist in the `postgres-data` and `kafka-data`
+volumes across restarts. Stop the platform with:
 
 ```sh
 docker compose --env-file .env -f deployments/compose/compose.yaml down
 ```
 
-This keeps the database volume. Add `--volumes` only when you intend to delete
-the local database. To change the host ports, set `EDGE_PORT`, `ORDERS_PORT`,
-`POSTGRES_PORT`, or `OTEL_PORT` before running Compose.
+This keeps both data volumes. Add `--volumes` only when you intend to delete
+the local database and Kafka data. To change the host ports, set `EDGE_PORT`,
+`ORDERS_PORT`, `POSTGRES_PORT`, `KAFKA_PORT`, or `OTEL_PORT` before running
+Compose.
 
 ## Run services outside Docker
 

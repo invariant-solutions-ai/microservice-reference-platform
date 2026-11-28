@@ -140,7 +140,7 @@ Directories are added when their corresponding implementation milestone begins r
 The following capabilities are intentionally outside the initial vertical slice:
 
 - asynchronous messaging;
-- Kafka or another event broker;
+- application event publishing and consumption;
 - transactional outbox;
 - inventory processing;
 - catalog service;
