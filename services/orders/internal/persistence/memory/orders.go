@@ -55,6 +55,25 @@ func (r *OrderRepository) Get(ctx context.Context, id uuid.UUID) (*order.Order, 
 	return cloneOrder(o), nil
 }
 
+func (r *OrderRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status order.Status) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !status.Valid() {
+		return order.ErrInvalidStatus
+	}
+
+	r.mux.Lock()
+	defer r.mux.Unlock()
+
+	o, exists := r.orders[id.String()]
+	if !exists {
+		return order.ErrOrderNotFound
+	}
+	o.Status = status
+	return nil
+}
+
 func cloneOrder(o *order.Order) *order.Order {
 	if o == nil {
 		return nil

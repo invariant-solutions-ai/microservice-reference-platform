@@ -56,16 +56,18 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 	}
 	defer pool.Close()
 
-	migration, err := os.ReadFile(filepath.Join("..", "migrations", "000001_create_orders.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, found := strings.Cut(string(migration), "-- +goose Down")
-	if !found {
-		t.Fatal("migration is missing the down marker")
-	}
-	if _, err := pool.Exec(ctx, up); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"000001_create_orders.sql", "000002_create_order_outbox.sql"} {
+		migration, err := os.ReadFile(filepath.Join("..", "migrations", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, found := strings.Cut(string(migration), "-- +goose Down")
+		if !found {
+			t.Fatalf("migration %s is missing the down marker", file)
+		}
+		if _, err := pool.Exec(ctx, up); err != nil {
+			t.Fatalf("apply migration %s: %v", file, err)
+		}
 	}
 
 	body := `{"customerId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","items":[{"productId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","quantity":2}]}`

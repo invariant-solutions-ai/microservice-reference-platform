@@ -201,3 +201,21 @@ func TestNewCopiesItems(t *testing.T) {
 		)
 	}
 }
+
+func TestRehydrateStatus(t *testing.T) {
+	for _, status := range []Status{
+		StatusPending, StatusQueued, StatusProcessing, StatusCompleted, StatusCancelled,
+		StatusQueuingFailed, StatusProcessingFailed, StatusUndetermined, "invalid", "",
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			got, err := Rehydrate(uuid.New(), uuid.New(), []Item{{ProductID: uuid.New(), Quantity: 1}}, status, time.Now())
+			if status == "invalid" || status == "" {
+				if got != nil || !errors.Is(err, ErrInvalidStatus) {
+					t.Fatalf("Rehydrate(%q) = %v, %v; want invalid status", status, got, err)
+				}
+			} else if err != nil || got.Status != status {
+				t.Fatalf("Rehydrate(%q) = %v, %v", status, got, err)
+			}
+		})
+	}
+}

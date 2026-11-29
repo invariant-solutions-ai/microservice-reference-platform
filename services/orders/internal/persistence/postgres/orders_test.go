@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
@@ -61,16 +62,18 @@ func testRepository(t *testing.T) (*OrderRepository, *pgxpool.Pool) {
 	}
 	t.Cleanup(pool.Close)
 
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000001_create_orders.sql"))
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	up, _, found := strings.Cut(string(migration), "-- +goose Down")
-	if !found {
-		t.Fatal("migration is missing the down marker")
-	}
-	if _, err := pool.Exec(ctx, up); err != nil {
-		t.Fatalf("apply migration: %v", err)
+	for _, file := range []string{"000001_create_orders.sql", "000002_create_order_outbox.sql"} {
+		migration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
+		if err != nil {
+			t.Fatalf("read migration %s: %v", file, err)
+		}
+		up, _, found := strings.Cut(string(migration), "-- +goose Down")
+		if !found {
+			t.Fatalf("migration %s is missing the down marker", file)
+		}
+		if _, err := pool.Exec(ctx, up); err != nil {
+			t.Fatalf("apply migration %s: %v", file, err)
+		}
 	}
 
 	return NewOrderRepository(pool), pool
@@ -96,12 +99,15 @@ func testOrder(t *testing.T) *order.Order {
 
 func TestOrderRepositoryRoundTrip(t *testing.T) {
 	t.Parallel()
-	repo, _ := testRepository(t)
+	repo, pool := testRepository(t)
 	want := testOrder(t)
-	want.Status = order.StatusCompleted
 
 	if err := repo.Save(t.Context(), want); err != nil {
 		t.Fatalf("Save() error = %v", err)
+	}
+	want.Status = order.StatusCompleted
+	if _, err := pool.Exec(t.Context(), "UPDATE orders SET status = $1 WHERE order_id = $2", string(want.Status), want.OrderID); err != nil {
+		t.Fatalf("update test order status: %v", err)
 	}
 	got, err := repo.Get(t.Context(), want.OrderID)
 	if err != nil {
@@ -150,6 +156,67 @@ func TestOrderRepositoryNotFound(t *testing.T) {
 	got, err := repo.Get(t.Context(), uuid.New())
 	if got != nil || !errors.Is(err, order.ErrOrderNotFound) {
 		t.Errorf("Get() = %v, %v; want nil, ErrOrderNotFound", got, err)
+	}
+}
+
+func TestOrderRepositoryUpdateStatus(t *testing.T) {
+	t.Parallel()
+	repo, pool := testRepository(t)
+	o := testOrder(t)
+	if err := repo.Save(t.Context(), o); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, status := range []order.Status{
+		order.StatusPending, order.StatusQueued, order.StatusProcessing, order.StatusCompleted,
+		order.StatusCancelled, order.StatusQueuingFailed, order.StatusProcessingFailed, order.StatusUndetermined,
+	} {
+		if err := repo.UpdateStatus(t.Context(), o.OrderID, status); err != nil {
+			t.Fatalf("UpdateStatus(%q): %v", status, err)
+		}
+		got, err := repo.Get(t.Context(), o.OrderID)
+		if err != nil || got.Status != status {
+			t.Fatalf("Get() after UpdateStatus(%q) = %v, %v", status, got, err)
+		}
+	}
+	if err := repo.UpdateStatus(t.Context(), o.OrderID, "invalid"); !errors.Is(err, order.ErrInvalidStatus) {
+		t.Fatalf("invalid status error = %v", err)
+	}
+	if err := repo.UpdateStatus(t.Context(), uuid.New(), order.StatusPending); !errors.Is(err, order.ErrOrderNotFound) {
+		t.Fatalf("missing order error = %v", err)
+	}
+
+	for _, invalid := range []any{"invalid", nil} {
+		_, err := pool.Exec(t.Context(), "CALL update_order_status($1, $2)", o.OrderID, invalid)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "22023" {
+			t.Fatalf("procedure invalid status %v error = %v", invalid, err)
+		}
+	}
+	_, err := pool.Exec(t.Context(), "CALL update_order_status($1, $2)", uuid.New(), string(order.StatusPending))
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "P0002" {
+		t.Fatalf("procedure missing order error = %v", err)
+	}
+	got, err := repo.Get(t.Context(), o.OrderID)
+	if err != nil || got.Status != order.StatusUndetermined {
+		t.Fatalf("Get() after failed updates = %v, %v", got, err)
+	}
+
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), "CALL update_order_status($1, $2)", o.OrderID, string(order.StatusPending)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.Get(t.Context(), o.OrderID)
+	if err != nil || got.Status != order.StatusUndetermined {
+		t.Fatalf("Get() after rollback = %v, %v", got, err)
 	}
 }
 

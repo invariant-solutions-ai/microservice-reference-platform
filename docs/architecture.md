@@ -38,7 +38,7 @@ The Orders service owns its PostgreSQL schema, migrations, and persistence imple
 
 ### Explicit contracts
 
-Interactions between independently deployable components use explicit contracts. HTTP is the first synchronous transport. Event contracts will be introduced only when asynchronous messaging is added.
+Interactions between independently deployable components use explicit contracts. HTTP is the first synchronous transport. An order-created event contract is declared, but event publication and consumption are not implemented.
 
 ### Delay shared abstractions
 
@@ -87,6 +87,13 @@ Only the Orders service accesses the Orders database directly.
 6. The response returns through the edge service to the client.
 
 Local fake token exchange is explicitly opt-in and is not suitable for deployed environments.
+
+## Proposed Order Events
+
+Orders atomically stores a creation event with each new order in a PostgreSQL
+outbox. The [Orders outbox and lifecycle design](order-events.md) proposes
+publishing those events to Kafka from a separate worker. The publisher and
+future order-state transitions are not implemented.
 
 ## Dependency Rules
 
@@ -141,7 +148,7 @@ The following capabilities are intentionally outside the initial vertical slice:
 
 - asynchronous messaging;
 - application event publishing and consumption;
-- transactional outbox;
+- outbox event publication and retry;
 - inventory processing;
 - catalog service;
 - Kubernetes manifests;

@@ -44,11 +44,7 @@ func Rehydrate(
 		}
 	}
 
-	switch status {
-	case StatusPending,
-		StatusCompleted,
-		StatusCancelled:
-	default:
+	if !status.Valid() {
 		return nil, ErrInvalidStatus
 	}
 

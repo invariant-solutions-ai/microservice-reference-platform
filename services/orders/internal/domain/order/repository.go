@@ -12,4 +12,5 @@ import (
 type Repository interface {
 	Save(ctx context.Context, order *Order) error
 	Get(ctx context.Context, id uuid.UUID) (*Order, error)
+	UpdateStatus(ctx context.Context, id uuid.UUID, status Status) error
 }

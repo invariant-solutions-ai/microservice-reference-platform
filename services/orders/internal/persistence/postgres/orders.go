@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/services/orders/internal/domain/order"
 )
@@ -60,67 +62,30 @@ func (r *OrderRepository) Save(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if o.Status != order.StatusPending {
+		return fmt.Errorf("%w: new orders must be pending", order.ErrInvalidStatus)
+	}
 
-	tx, err := r.pool.Begin(ctx)
+	items := make([]struct {
+		ProductID uuid.UUID `json:"product_id"`
+		Quantity  int       `json:"quantity"`
+	}, len(o.Items))
+	for i, item := range o.Items {
+		items[i].ProductID = item.ProductID
+		items[i].Quantity = item.Quantity
+	}
+	encodedItems, err := json.Marshal(items)
 	if err != nil {
-		return fmt.Errorf(
-			"begin save order transaction: %w",
-			err,
-		)
+		return fmt.Errorf("encode order items: %w", err)
 	}
 
-	defer func() {
-		_ = tx.Rollback(ctx)
-	}()
-
-	_, err = tx.Exec(
-		ctx,
-		`
-		INSERT INTO orders (
-			order_id,
-			customer_id,
-			status,
-			created_at
-		)
-		VALUES ($1, $2, $3, $4)
-		`,
-		o.OrderID,
-		o.CustomerID,
-		string(o.Status),
-		o.CreatedAt,
-	)
+	var traceID any
+	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
+		traceID = spanContext.TraceID().String()
+	}
+	_, err = r.pool.Exec(ctx, "CALL create_order_with_event($1, $2, $3::jsonb, $4, $5, $6)",
+		o.OrderID, o.CustomerID, encodedItems, o.CreatedAt, uuid.New(), traceID)
 	if err != nil {
-		return translateSaveError(
-			o.OrderID,
-			err,
-		)
-	}
-
-	for _, item := range o.Items {
-		_, err = tx.Exec(
-			ctx,
-			`
-			INSERT INTO order_items (
-				order_id,
-				product_id,
-				quantity
-			)
-			VALUES ($1, $2, $3)
-			`,
-			o.OrderID,
-			item.ProductID,
-			item.Quantity,
-		)
-		if err != nil {
-			return fmt.Errorf(
-				"insert item for order %s: %w",
-				o.OrderID,
-				err,
-			)
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
 		return translateSaveError(
 			o.OrderID,
 			err,
@@ -241,6 +206,27 @@ func (r *OrderRepository) Get(
 	return o, nil
 }
 
+func (r *OrderRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status order.Status) (updateErr error) {
+	start := time.Now()
+	defer func() { r.recordOperation(ctx, "update_status", start, updateErr) }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !status.Valid() {
+		return fmt.Errorf("%w: %q", order.ErrInvalidStatus, status)
+	}
+
+	_, err := r.pool.Exec(ctx, "CALL update_order_status($1, $2)", id, string(status))
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "P0002" {
+			return fmt.Errorf("%w: %s", order.ErrOrderNotFound, id)
+		}
+		return fmt.Errorf("update status for order %s: %w", id, err)
+	}
+	return nil
+}
+
 func (r *OrderRepository) Ping(ctx context.Context) (pingErr error) {
 	start := time.Now()
 	defer func() { r.recordOperation(ctx, "ping", start, pingErr) }()
@@ -275,7 +261,8 @@ func translateSaveError(
 	var postgresError *pgconn.PgError
 
 	if errors.As(err, &postgresError) &&
-		postgresError.Code == uniqueViolationCode {
+		postgresError.Code == uniqueViolationCode &&
+		postgresError.ConstraintName == "orders_pkey" {
 		return fmt.Errorf(
 			"%w: %s",
 			order.ErrOrderAlreadyExists,

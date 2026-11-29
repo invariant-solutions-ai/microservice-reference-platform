@@ -67,17 +67,8 @@ func parseStatus(
 ) (order.Status, error) {
 	status := order.Status(value)
 
-	switch status {
-	case order.StatusPending,
-		order.StatusCompleted,
-		order.StatusCancelled:
+	if status.Valid() {
 		return status, nil
-
-	default:
-		return "", fmt.Errorf(
-			"%w: %q",
-			order.ErrInvalidStatus,
-			value,
-		)
 	}
+	return "", fmt.Errorf("%w: %q", order.ErrInvalidStatus, value)
 }

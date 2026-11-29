@@ -26,6 +26,10 @@ untrusted networks or use the Compose credentials in a deployed environment. See
 Capabilities](docs/architecture.md#deferred-capabilities) for the current
 scope.
 
+Orders stores creation events atomically in a PostgreSQL outbox. Kafka
+publication and order-state transitions remain unimplemented; see the
+[outbox and lifecycle design](docs/order-events.md).
+
 ## Run locally
 
 You need Docker Engine with Docker Compose v2 and a configured Cognito user

@@ -40,6 +40,10 @@ func (r *getFakeRepository) Get(
 	return r.result, nil
 }
 
+func (r *getFakeRepository) UpdateStatus(_ context.Context, _ uuid.UUID, _ order.Status) error {
+	return nil
+}
+
 func TestGetOrderExecute(t *testing.T) {
 	orderID := uuid.MustParse(
 		"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

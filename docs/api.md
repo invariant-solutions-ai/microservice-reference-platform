@@ -55,6 +55,9 @@ On success, the service returns `201 Created` with the created order:
 
 Invalid JSON or order data returns `400 Bad Request`. An order-ID conflict
 returns `409 Conflict`. Unexpected failures return `500 Internal Server Error`.
+Creation returns `pending` after atomically storing the order and an outbox
+event in PostgreSQL. No state-transition API or event publisher is implemented.
+See the [order lifecycle and outbox design](order-events.md).
 
 ## Retrieve an order
 
