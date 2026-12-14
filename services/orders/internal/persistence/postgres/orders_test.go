@@ -62,8 +62,12 @@ func testRepository(t *testing.T) (*OrderRepository, *pgxpool.Pool) {
 	}
 	t.Cleanup(pool.Close)
 
-	for _, file := range []string{"000001_create_orders.sql", "000002_create_order_outbox.sql"} {
-		migration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "migrations", "*.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("find migrations: %v, %v", files, err)
+	}
+	for _, file := range files {
+		migration, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", file, err)
 		}
@@ -84,6 +88,7 @@ func testOrder(t *testing.T) *order.Order {
 
 	o, err := order.New(
 		uuid.MustParse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+		"user-a",
 		uuid.MustParse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
 		[]order.Item{
 			{ProductID: uuid.MustParse("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), Quantity: 3},
@@ -114,14 +119,12 @@ func TestOrderRepositoryRoundTrip(t *testing.T) {
 		t.Fatalf("Get() error = %v", err)
 	}
 
-	if got.OrderID != want.OrderID || got.CustomerID != want.CustomerID ||
+	if got.OrderID != want.OrderID || got.Owner != want.Owner || got.CustomerID != want.CustomerID ||
 		got.Status != want.Status || !got.CreatedAt.Equal(want.CreatedAt) {
 		t.Errorf("Get() = %+v, want %+v", got, want)
 	}
-	// Get orders items by product ID, not insertion order.
-	wantItems := []order.Item{want.Items[1], want.Items[0]}
-	if !reflect.DeepEqual(got.Items, wantItems) {
-		t.Errorf("Get() items = %+v, want %+v", got.Items, wantItems)
+	if !reflect.DeepEqual(got.Items, want.Items) {
+		t.Errorf("Get() items = %+v, want %+v", got.Items, want.Items)
 	}
 }
 
@@ -144,8 +147,7 @@ func TestOrderRepositoryDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-	wantItems := []order.Item{original.Items[1], original.Items[0]}
-	if got.CustomerID != original.CustomerID || !reflect.DeepEqual(got.Items, wantItems) {
+	if got.CustomerID != original.CustomerID || !reflect.DeepEqual(got.Items, original.Items) {
 		t.Errorf("duplicate Save() changed stored order: %+v", got)
 	}
 }

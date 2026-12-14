@@ -25,7 +25,7 @@ func TestNew(t *testing.T) {
 
 	orderID := uuid.New()
 	customerID := uuid.New()
-	got, err := New(orderID, customerID, items, createdAt)
+	got, err := New(orderID, "user-a", customerID, items, createdAt)
 	if err != nil {
 		t.Fatalf("New() returned unexpected error: %v", err)
 	}
@@ -75,11 +75,11 @@ func TestQuantityRange(t *testing.T) {
 			}
 			items := []Item{{ProductID: uuid.New(), Quantity: int(tt.quantity)}}
 			id, customerID, now := uuid.New(), uuid.New(), time.Now()
-			_, err := New(id, customerID, items, now)
+			_, err := New(id, "user-a", customerID, items, now)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("New() error = %v, want %v", err, tt.wantErr)
 			}
-			_, err = Rehydrate(id, customerID, items, StatusPending, now)
+			_, err = Rehydrate(id, "user-a", customerID, items, StatusPending, now)
 			if !errors.Is(err, tt.wantRehydrate) {
 				t.Errorf("Rehydrate() error = %v, want %v", err, tt.wantRehydrate)
 			}
@@ -154,6 +154,7 @@ func TestNewValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := New(
 				uuid.New(),
+				"user-a",
 				tt.customerID,
 				tt.items,
 				createdAt,
@@ -184,6 +185,7 @@ func TestNewCopiesItems(t *testing.T) {
 
 	got, err := New(
 		orderID,
+		"user-a",
 		customerID,
 		items,
 		createdAt,
@@ -208,7 +210,7 @@ func TestRehydrateStatus(t *testing.T) {
 		StatusQueuingFailed, StatusProcessingFailed, StatusUndetermined, "invalid", "",
 	} {
 		t.Run(string(status), func(t *testing.T) {
-			got, err := Rehydrate(uuid.New(), uuid.New(), []Item{{ProductID: uuid.New(), Quantity: 1}}, status, time.Now())
+			got, err := Rehydrate(uuid.New(), "user-a", uuid.New(), []Item{{ProductID: uuid.New(), Quantity: 1}}, status, time.Now())
 			if status == "invalid" || status == "" {
 				if got != nil || !errors.Is(err, ErrInvalidStatus) {
 					t.Fatalf("Rehydrate(%q) = %v, %v; want invalid status", status, got, err)
@@ -217,5 +219,38 @@ func TestRehydrateStatus(t *testing.T) {
 				t.Fatalf("Rehydrate(%q) = %v, %v", status, got, err)
 			}
 		})
+	}
+}
+
+func TestNewRequiresOwner(t *testing.T) {
+	items := []Item{{ProductID: uuid.New(), Quantity: 1}}
+	if _, err := New(uuid.New(), "", uuid.New(), items, time.Now()); !errors.Is(err, ErrOwnerRequired) {
+		t.Errorf("New() error = %v, want ErrOwnerRequired", err)
+	}
+	if _, err := Rehydrate(uuid.New(), "", uuid.New(), items, StatusPending, time.Now()); !errors.Is(err, ErrOwnerRequired) {
+		t.Errorf("Rehydrate() error = %v, want ErrOwnerRequired", err)
+	}
+}
+
+func TestNewLimitsItemCount(t *testing.T) {
+	for count, want := range map[int]error{maxItems: nil, maxItems + 1: ErrTooManyItems} {
+		items := make([]Item, count)
+		for i := range items {
+			items[i] = Item{ProductID: uuid.New(), Quantity: 1}
+		}
+		if _, err := New(uuid.New(), "user-a", uuid.New(), items, time.Now()); !errors.Is(err, want) {
+			t.Errorf("New() with %d items error = %v, want %v", count, err, want)
+		}
+	}
+}
+
+func TestNewNormalizesCreatedAt(t *testing.T) {
+	local := time.Date(2026, time.November, 19, 12, 0, 0, 123456789, time.FixedZone("test", -8*60*60))
+	got, err := New(uuid.New(), "user-a", uuid.New(), []Item{{ProductID: uuid.New(), Quantity: 1}}, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, time.November, 19, 20, 0, 0, 123456000, time.UTC); got.CreatedAt != want {
+		t.Errorf("CreatedAt = %v, want %v", got.CreatedAt, want)
 	}
 }

@@ -15,7 +15,7 @@ import (
 
 func TestUpdateStatus(t *testing.T) {
 	repo := NewOrderRepository()
-	o, err := order.New(uuid.New(), uuid.New(), []order.Item{{ProductID: uuid.New(), Quantity: 1}}, time.Now())
+	o, err := order.New(uuid.New(), "user-a", uuid.New(), []order.Item{{ProductID: uuid.New(), Quantity: 1}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

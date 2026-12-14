@@ -4,6 +4,9 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +14,17 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
+
+type identityContextKey struct{}
+
+// callerSubject returns the subject authenticated by requireScope.
+func callerSubject(ctx context.Context) string {
+	identity, _ := ctx.Value(identityContextKey{}).(*auth.Identity)
+	if identity == nil {
+		return ""
+	}
+	return identity.Subject
+}
 
 func requireScope(authenticator auth.Authenticator, scope string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -23,6 +37,11 @@ func requireScope(authenticator auth.Authenticator, scope string, next http.Hand
 		}
 		identity, err := authenticator.Authenticate(r.Context(), token)
 		if err != nil || identity == nil {
+			slog.WarnContext(r.Context(), "authentication failed", "error", err)
+			if errors.Is(err, context.DeadlineExceeded) {
+				service.WriteProblem(w, http.StatusServiceUnavailable, "authentication timed out")
+				return
+			}
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 			service.WriteProblem(w, http.StatusUnauthorized, "invalid bearer token")
 			return
@@ -32,6 +51,6 @@ func requireScope(authenticator auth.Authenticator, scope string, next http.Hand
 			service.WriteProblem(w, http.StatusForbidden, "insufficient scope")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityContextKey{}, identity)))
 	})
 }

@@ -112,8 +112,8 @@ func TestCreateOrderWithEventRollsBackOnInvalidTraceID(t *testing.T) {
 		o, eventID := testOrder(t), uuid.New()
 		o.OrderID = uuid.New()
 		items := fmt.Sprintf(`[{"product_id":%q,"quantity":1}]`, o.Items[0].ProductID.String())
-		_, err := pool.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3::jsonb, $4, $5, $6)",
-			o.OrderID, o.CustomerID, items, o.CreatedAt, eventID, invalid)
+		_, err := pool.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3, $4::jsonb, $5, $6, $7)",
+			o.OrderID, o.Owner, o.CustomerID, items, o.CreatedAt, eventID, invalid)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "order_outbox_trace_id_check" {
 			t.Fatalf("invalid trace ID error = %v", err)
@@ -184,7 +184,7 @@ func TestCreateOrderWithEventParticipatesInCallerTransaction(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	items := fmt.Sprintf(`[{"product_id":%q,"quantity":1}]`, o.Items[0].ProductID.String())
-	if _, err := tx.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3::jsonb, $4, $5)", o.OrderID, o.CustomerID, items, o.CreatedAt, eventID); err != nil {
+	if _, err := tx.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3, $4::jsonb, $5, $6)", o.OrderID, o.Owner, o.CustomerID, items, o.CreatedAt, eventID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(t.Context()); err != nil {
@@ -196,8 +196,8 @@ func TestCreateOrderWithEventParticipatesInCallerTransaction(t *testing.T) {
 func callCreateOrder(t *testing.T, pool *pgxpool.Pool, o *order.Order, eventID uuid.UUID, quantity int) error {
 	t.Helper()
 	items := fmt.Sprintf(`[{"product_id":%q,"quantity":%d}]`, o.Items[0].ProductID.String(), quantity)
-	_, err := pool.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3::jsonb, $4, $5)",
-		o.OrderID, o.CustomerID, items, o.CreatedAt, eventID)
+	_, err := pool.Exec(t.Context(), "CALL create_order_with_event($1, $2, $3, $4::jsonb, $5, $6)",
+		o.OrderID, o.Owner, o.CustomerID, items, o.CreatedAt, eventID)
 	return err
 }
 

@@ -83,8 +83,8 @@ func (r *OrderRepository) Save(
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	_, err = r.pool.Exec(ctx, "CALL create_order_with_event($1, $2, $3::jsonb, $4, $5, $6)",
-		o.OrderID, o.CustomerID, encodedItems, o.CreatedAt, uuid.New(), traceID)
+	_, err = r.pool.Exec(ctx, "CALL create_order_with_event($1, $2, $3, $4::jsonb, $5, $6, $7)",
+		o.OrderID, o.Owner, o.CustomerID, encodedItems, o.CreatedAt, uuid.New(), traceID)
 	if err != nil {
 		return translateSaveError(
 			o.OrderID,
@@ -112,6 +112,7 @@ func (r *OrderRepository) Get(
 		`
 		SELECT
 			order_id,
+			owner_subject,
 			customer_id,
 			status,
 			created_at
@@ -121,6 +122,7 @@ func (r *OrderRepository) Get(
 		orderID,
 	).Scan(
 		&row.OrderID,
+		&row.Owner,
 		&row.CustomerID,
 		&row.Status,
 		&row.CreatedAt,
@@ -145,7 +147,7 @@ func (r *OrderRepository) Get(
 			quantity
 		FROM order_items
 		WHERE order_id = $1
-		ORDER BY product_id
+		ORDER BY line_number
 		`,
 		orderID,
 	)

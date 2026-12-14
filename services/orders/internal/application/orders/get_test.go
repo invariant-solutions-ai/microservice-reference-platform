@@ -68,6 +68,7 @@ func TestGetOrderExecute(t *testing.T) {
 
 	expected, err := order.New(
 		orderID,
+		"user-a",
 		customerID,
 		[]order.Item{
 			{
@@ -89,6 +90,7 @@ func TestGetOrderExecute(t *testing.T) {
 
 	got, err := getOrder.Execute(
 		context.Background(),
+		"user-a",
 		orderID,
 	)
 	if err != nil {
@@ -125,6 +127,7 @@ func TestGetOrderExecuteReturnsNotFound(t *testing.T) {
 
 	got, err := getOrder.Execute(
 		context.Background(),
+		"user-a",
 		orderID,
 	)
 
@@ -167,6 +170,7 @@ func TestGetOrderExecuteReturnsRepositoryError(t *testing.T) {
 
 	got, err := getOrder.Execute(
 		context.Background(),
+		"user-a",
 		orderID,
 	)
 
@@ -183,5 +187,19 @@ func TestGetOrderExecuteReturnsRepositoryError(t *testing.T) {
 			"Execute() order = %+v, want nil",
 			got,
 		)
+	}
+}
+
+func TestGetOrderExecuteHidesOtherOwnersOrders(t *testing.T) {
+	existing, err := order.New(uuid.New(), "user-a", uuid.New(), []order.Item{{ProductID: uuid.New(), Quantity: 1}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	getOrder := NewGetOrder(&getFakeRepository{result: existing})
+	for _, owner := range []string{"user-b", ""} {
+		got, err := getOrder.Execute(t.Context(), owner, existing.OrderID)
+		if got != nil || !errors.Is(err, order.ErrOrderNotFound) {
+			t.Errorf("Execute() as %q = %v, %v; want ErrOrderNotFound", owner, got, err)
+		}
 	}
 }

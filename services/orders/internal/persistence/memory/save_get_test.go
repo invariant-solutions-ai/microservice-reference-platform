@@ -31,6 +31,7 @@ func TestOrderRepositorySaveAndGet(t *testing.T) {
 
 	want, err := order.New(
 		uuid.New(),
+		"user-a",
 		uuid.New(),
 		[]order.Item{
 			{
@@ -64,6 +65,7 @@ func TestOrderRepositorySaveDuplicate(t *testing.T) {
 
 	o, err := order.New(
 		uuid.New(),
+		"user-a",
 		uuid.New(),
 		[]order.Item{
 			{

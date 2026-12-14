@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -55,5 +56,16 @@ func TestExpectedOrderErrorIsNotLoggedAsFailure(t *testing.T) {
 	handleGetOrderError(t.Context(), response, order.ErrOrderNotFound)
 	if response.Code != http.StatusNotFound || logs.Len() != 0 {
 		t.Fatalf("status = %d, logs = %s", response.Code, logs.String())
+	}
+}
+
+func TestDatabaseTimeoutReturnsServiceUnavailable(t *testing.T) {
+	err := fmt.Errorf("select order: %w", context.DeadlineExceeded)
+	for _, handle := range []func(context.Context, http.ResponseWriter, error){handleGetOrderError, handleCreateOrderError} {
+		response := httptest.NewRecorder()
+		handle(t.Context(), response, err)
+		if response.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503", response.Code)
+		}
 	}
 }

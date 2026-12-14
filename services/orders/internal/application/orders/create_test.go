@@ -80,6 +80,7 @@ func TestCreateOrderExecute(t *testing.T) {
 	got, err := createOrder.Execute(
 		context.Background(),
 		CreateRequest{
+			Owner:      "user-a",
 			CustomerID: customerID,
 			Items: []CreateItem{
 				{
@@ -103,6 +104,10 @@ func TestCreateOrderExecute(t *testing.T) {
 			got.OrderID,
 			orderID,
 		)
+	}
+
+	if got.Owner != "user-a" {
+		t.Errorf("Owner = %q, want user-a", got.Owner)
 	}
 
 	if got.CustomerID != customerID {
@@ -172,6 +177,7 @@ func TestCreateOrderExecuteReturnsValidationError(t *testing.T) {
 	got, err := createOrder.Execute(
 		context.Background(),
 		CreateRequest{
+			Owner:      "user-a",
 			CustomerID: uuid.New(),
 			Items:      nil,
 		},
@@ -213,6 +219,7 @@ func TestCreateOrderExecuteReturnsRepositoryError(t *testing.T) {
 	got, err := createOrder.Execute(
 		context.Background(),
 		CreateRequest{
+			Owner:      "user-a",
 			CustomerID: uuid.New(),
 			Items: []CreateItem{
 				{

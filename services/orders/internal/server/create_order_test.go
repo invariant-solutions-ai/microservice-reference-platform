@@ -8,8 +8,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -347,4 +349,30 @@ func TestCreateOrderReturnsBadRequest(t *testing.T) {
 	}
 
 	_ = customerID
+}
+
+func TestCreateOrderLimitsRequestSize(t *testing.T) {
+	item := `{"productId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","quantity":1}`
+	body := func(items int) string {
+		return fmt.Sprintf(`{"customerId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","items":[%s]}`,
+			strings.TrimSuffix(strings.Repeat(item+",", items), ","))
+	}
+	for _, tt := range []struct {
+		name, body string
+		status     int
+	}{
+		{"maximum items", body(100), http.StatusCreated},
+		{"too many items", body(101), http.StatusBadRequest},
+		{"oversized value", body(2000), http.StatusRequestEntityTooLarge},
+		{"oversized trailing whitespace", body(1) + strings.Repeat(" ", maxRequestBody), http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			create := orders.NewCreateOrder(memory.NewOrderRepository(), uuid.New, time.Now)
+			rec := httptest.NewRecorder()
+			newTestHandler(create, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(tt.body)))
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tt.status, rec.Body)
+			}
+		})
+	}
 }

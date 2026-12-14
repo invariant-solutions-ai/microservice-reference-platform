@@ -56,8 +56,12 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 	}
 	defer pool.Close()
 
-	for _, file := range []string{"000001_create_orders.sql", "000002_create_order_outbox.sql"} {
-		migration, err := os.ReadFile(filepath.Join("..", "migrations", file))
+	files, err := filepath.Glob(filepath.Join("..", "migrations", "*.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("find migrations: %v, %v", files, err)
+	}
+	for _, file := range files {
+		migration, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,6 +95,10 @@ func TestHandlerPersistsOrdersAcrossInstances(t *testing.T) {
 	newHandler(pool, testAuthenticator{}).ServeHTTP(retrieved, getRequest)
 	if retrieved.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", retrieved.Code, retrieved.Body)
+	}
+
+	if retrieved.Body.String() != created.Body.String() {
+		t.Errorf("retrieved body = %s, want created body %s", retrieved.Body, created.Body)
 	}
 
 	var got struct {

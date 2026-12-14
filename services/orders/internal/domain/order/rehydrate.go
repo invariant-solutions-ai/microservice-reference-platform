@@ -16,6 +16,7 @@ var ErrInvalidStatus = errors.New("invalid order status")
 // Rehydrate reconstructs an existing order from persistent state.
 func Rehydrate(
 	orderID uuid.UUID,
+	owner string,
 	customerID uuid.UUID,
 	items []Item,
 	status Status,
@@ -23,6 +24,10 @@ func Rehydrate(
 ) (*Order, error) {
 	if orderID == uuid.Nil {
 		return nil, ErrInvalidOrderID
+	}
+
+	if owner == "" {
+		return nil, ErrOwnerRequired
 	}
 
 	if customerID == uuid.Nil {
@@ -54,9 +59,10 @@ func Rehydrate(
 
 	return &Order{
 		OrderID:    orderID,
+		Owner:      owner,
 		CustomerID: customerID,
 		Items:      append([]Item(nil), items...),
 		Status:     status,
-		CreatedAt:  createdAt,
+		CreatedAt:  createdAt.UTC(),
 	}, nil
 }

@@ -32,7 +32,7 @@ func getOrder(
 			return
 		}
 
-		order, err := get.Execute(r.Context(), id)
+		order, err := get.Execute(r.Context(), callerSubject(r.Context()), id)
 		if err != nil {
 			handleGetOrderError(r.Context(), w, err)
 			return
@@ -69,6 +69,10 @@ func handleGetOrderError(
 			http.StatusNotFound,
 			err.Error(),
 		)
+
+	case errors.Is(err, context.DeadlineExceeded):
+		slog.ErrorContext(ctx, "get order timed out", "error", err)
+		service.WriteProblem(w, http.StatusServiceUnavailable, "order retrieval timed out")
 
 	default:
 		slog.ErrorContext(ctx, "failed to get order", "error", err)

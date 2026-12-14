@@ -16,27 +16,32 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
+// maxRequestBody comfortably fits an order with the maximum number of items.
+const maxRequestBody = 64 << 10
+
 func createOrder(
 	create *orders.CreateOrder,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var request createOrderRequest
 
-		decoder := json.NewDecoder(r.Body)
-		if err := decoder.Decode(&request); err != nil {
-			service.WriteProblem(
-				w,
-				http.StatusBadRequest,
-				"invalid request body",
-			)
-			return
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
+		err := decoder.Decode(&request)
+		if err == nil {
+			// Require exactly one JSON value.
+			if err = decoder.Decode(&struct{}{}); err == io.EOF {
+				err = nil
+			} else if err == nil {
+				err = errors.New("unexpected trailing JSON value")
+			}
 		}
-		if err := decoder.Decode(&struct{}{}); err != io.EOF {
-			service.WriteProblem(
-				w,
-				http.StatusBadRequest,
-				"invalid request body",
-			)
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				service.WriteProblem(w, http.StatusRequestEntityTooLarge, "request body too large")
+				return
+			}
+			service.WriteProblem(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
 
@@ -55,6 +60,7 @@ func createOrder(
 		created, err := create.Execute(
 			r.Context(),
 			orders.CreateRequest{
+				Owner:      callerSubject(r.Context()),
 				CustomerID: request.CustomerID,
 				Items:      items,
 			},
@@ -96,6 +102,9 @@ func handleCreateOrderError(
 			err.Error(),
 		)
 
+	case errors.Is(err, order.ErrTooManyItems):
+		service.WriteProblem(w, http.StatusBadRequest, err.Error())
+
 	case errors.Is(err, order.ErrProductIDRequired):
 		service.WriteProblem(
 			w,
@@ -116,6 +125,10 @@ func handleCreateOrderError(
 			http.StatusConflict,
 			err.Error(),
 		)
+
+	case errors.Is(err, context.DeadlineExceeded):
+		slog.ErrorContext(ctx, "create order timed out", "error", err)
+		service.WriteProblem(w, http.StatusServiceUnavailable, "order creation timed out; its outcome is unknown")
 
 	default:
 		slog.ErrorContext(ctx, "failed to create order", "error", err)

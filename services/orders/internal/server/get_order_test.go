@@ -44,6 +44,7 @@ func TestGetOrder(t *testing.T) {
 
 	existing, err := order.New(
 		orderID,
+		"test",
 		customerID,
 		[]order.Item{
 			{

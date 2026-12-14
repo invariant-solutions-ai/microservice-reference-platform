@@ -20,9 +20,19 @@ func NewGetOrder(repository order.Repository) *GetOrder {
 	}
 }
 
+// Execute returns an order belonging to owner. Another owner's order is reported
+// as not found so that callers cannot discover which order IDs exist.
 func (g *GetOrder) Execute(
 	ctx context.Context,
+	owner string,
 	orderID uuid.UUID,
 ) (*order.Order, error) {
-	return g.repository.Get(ctx, orderID)
+	o, err := g.repository.Get(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if o.Owner != owner {
+		return nil, order.ErrOrderNotFound
+	}
+	return o, nil
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
-// create the HTTP handler for the edge service
+// NewHandler creates the HTTP handler for the Orders service.
 func NewHandler(create *orders.CreateOrder, get *orders.GetOrder, ping func(context.Context) error, authenticator auth.Authenticator) http.Handler {
 	mux := http.NewServeMux()
 	// define your routes

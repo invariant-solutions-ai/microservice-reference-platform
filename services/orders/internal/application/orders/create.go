@@ -19,6 +19,7 @@ type CreateItem struct {
 }
 
 type CreateRequest struct {
+	Owner      string
 	CustomerID uuid.UUID
 	Items      []CreateItem
 }
@@ -56,6 +57,7 @@ func (c *CreateOrder) Execute(
 
 	o, err := order.New(
 		c.newID(),
+		request.Owner,
 		request.CustomerID,
 		items,
 		c.now(),

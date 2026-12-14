@@ -14,6 +14,7 @@ import (
 
 type orderRow struct {
 	OrderID    uuid.UUID
+	Owner      string
 	CustomerID uuid.UUID
 	Status     string
 	CreatedAt  time.Time
@@ -47,6 +48,7 @@ func toDomainOrder(
 
 	o, err := order.Rehydrate(
 		row.OrderID,
+		row.Owner,
 		row.CustomerID,
 		items,
 		status,
