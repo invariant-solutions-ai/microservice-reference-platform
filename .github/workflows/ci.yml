@@ -37,7 +37,7 @@ jobs:
       - name: Scan Go modules for known vulnerabilities
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
-          for module in shared/observability shared/service services/edge services/orders; do
+          for module in shared/observability shared/auth shared/service services/edge services/orders; do
             (cd "$module" && govulncheck ./...)
           done
 
@@ -75,7 +75,7 @@ jobs:
         env:
           GOWORK: "off"
         run: |
-          for module in shared/observability shared/service services/edge services/orders; do
+          for module in shared/observability shared/auth shared/service services/edge services/orders; do
             go -C "$module" mod tidy -diff
           done
       - name: Check workspace synchronization

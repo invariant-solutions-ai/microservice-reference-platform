@@ -1,4 +1,4 @@
-.PHONY: build test test-race fmt format-check vet tidy run-edge run-orders local-token license license-check pre-commit
+.PHONY: build test test-race fmt format-check vet tidy run-edge run-orders run-publisher local-token license license-check pre-commit
 
 build:
 	go -C shared/observability build ./...
@@ -46,6 +46,9 @@ run-edge:
 
 run-orders:
 	go run ./services/orders/cmd -local
+
+run-publisher:
+	go run ./services/orders/cmd/outbox-publisher
 
 local-token:
 	@go run ./services/edge/cmd/local-token

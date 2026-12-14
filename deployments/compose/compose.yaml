@@ -6,13 +6,18 @@ services:
     build:
       context: ../..
       dockerfile: services/edge/Dockerfile
+      target: local
     restart: unless-stopped
     environment:
       ORDERS_URL: http://orders:8081
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-60000}
-      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-}
-      EDGE_TOKEN_MODE: ${EDGE_TOKEN_MODE:-}
+      # Defaults run without any identity provider. See the README for Cognito.
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
+      EDGE_TOKEN_MODE: ${EDGE_TOKEN_MODE:-fake}
+      EDGE_LOCAL_CLIENT_AUTH: ${EDGE_LOCAL_CLIENT_AUTH-fake}
+      # Safe only because the port below is published on host loopback.
+      EDGE_LOCAL_ALLOW_NON_LOOPBACK: "true"
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_EXCHANGE_CLIENT_ID: ${OIDC_EXCHANGE_CLIENT_ID:-}
@@ -47,8 +52,8 @@ services:
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-60000}
-      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-}
-      ORDERS_TOKEN_MODE: ${EDGE_TOKEN_MODE:-cognito}
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
+      ORDERS_TOKEN_MODE: ${EDGE_TOKEN_MODE:-fake}
       ORDERS_FAKE_JWKS_URL: http://edge:8080/.well-known/jwks.json
     ports:
       - "127.0.0.1:${ORDERS_PORT:-8081}:8081"
@@ -57,6 +62,29 @@ services:
         condition: service_completed_successfully
       otel-collector:
         condition: service_started
+
+  outbox-publisher:
+    build:
+      context: ../..
+      dockerfile: services/orders/Dockerfile
+    entrypoint: ["/outbox-publisher"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DATABASE: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: local-development-only
+      PGSSLMODE: disable
+      KAFKA_BROKERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-60000}
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-topics:
+        condition: service_completed_successfully
 
   migrate:
     image: ghcr.io/pressly/goose:v3.30.1
@@ -116,6 +144,20 @@ services:
       timeout: 10s
       retries: 10
       start_period: 30s
+
+  kafka-topics:
+    image: apache/kafka:4.4.0
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command:
+      - --bootstrap-server=kafka:9092
+      - --create
+      - --if-not-exists
+      - --topic=orders.events
+      - --partitions=3
+      - --replication-factor=1
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   otel-collector:
     image: otel/opentelemetry-collector:0.140.0

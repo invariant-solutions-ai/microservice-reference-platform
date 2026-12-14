@@ -17,10 +17,15 @@ RUN go mod download && \
     CGO_ENABLED=0 go build \
       -trimpath \
       -ldflags="-s -w" \
+      -o /out/ \
+      ./cmd/local-token && \
+    CGO_ENABLED=0 go build \
+      -trimpath \
+      -ldflags="-s -w" \
       -o /out/edge \
       ./cmd
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 
 ARG BUILD_DATE
 ARG VCS_REF
@@ -38,3 +43,10 @@ ENV EDGE_ADDR=:8080
 EXPOSE 8080
 
 ENTRYPOINT ["/edge"]
+
+# Compose builds this target to mint local test tokens inside the container.
+FROM runtime AS local
+COPY --from=build --chown=nonroot:nonroot /out/local-token /local-token
+
+# The default image contains only the service.
+FROM runtime
