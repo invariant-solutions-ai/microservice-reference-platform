@@ -12,14 +12,17 @@ import (
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
 )
 
-// create the HTTP handler for the edge service
+// maxRequestBody matches the Orders limit so oversized requests are rejected
+// before they are forwarded.
+const maxRequestBody = 64 << 10
+
+// NewHandler creates the HTTP handler for the edge service.
 func NewHandler(
 	ordersURL *url.URL,
 	authenticator middleware.Authenticator,
 	tokenExchanger auth.TokenExchanger,
 ) http.Handler {
 	root := http.NewServeMux()
-	api := http.NewServeMux()
 
 	proxy := routing.NewReverseProxy(ordersURL)
 
@@ -27,21 +30,19 @@ func NewHandler(
 
 	// define your routes
 	registerHealthRoutes(root)
-	registerAPIRoutes(api, orders)
 	if keys, ok := tokenExchanger.(interface {
 		ServeJWKS(http.ResponseWriter, *http.Request)
 	}); ok {
 		root.HandleFunc("GET /.well-known/jwks.json", keys.ServeJWKS)
 	}
 
-	protectedAPI := middleware.Authentication(
-		authenticator,
-	)(
-		middleware.Delegation(
-			tokenExchanger,
-		)(api))
-
-	root.Handle("/api/", protectedAPI)
+	// Protect each route rather than the whole /api/ prefix so that unknown
+	// routes never trigger a token exchange and telemetry records the route.
+	registerAPIRoutes(root, middleware.Authentication(authenticator)(
+		middleware.LimitBody(maxRequestBody)(
+			middleware.Delegation(tokenExchanger)(orders),
+		),
+	))
 
 	return root
 }

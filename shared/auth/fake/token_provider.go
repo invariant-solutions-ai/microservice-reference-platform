@@ -22,6 +22,7 @@ import (
 
 type TokenProvider struct {
 	clientID string
+	subject  string
 	scopes   []string
 	key      *rsa.PrivateKey
 	keyID    string
@@ -55,11 +56,24 @@ func NewTokenProviderWithKey(clientID string, scopes []string, key *rsa.PrivateK
 	fingerprint := sha256.Sum256(x509.MarshalPKCS1PublicKey(&key.PublicKey))
 	return &TokenProvider{
 		clientID: clientID,
+		subject:  clientID,
 		scopes:   strings.Fields(strings.Join(scopes, " ")),
 		key:      key,
 		keyID:    base64.RawURLEncoding.EncodeToString(fingerprint[:]),
 		now:      time.Now,
 	}, nil
+}
+
+// ForSubject returns a copy of the provider that mints tokens for subject
+// instead of the client itself.
+func (p *TokenProvider) ForSubject(subject string) (*TokenProvider, error) {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return nil, errors.New("fake subject is required")
+	}
+	copied := *p
+	copied.subject = subject
+	return &copied, nil
 }
 
 func (p *TokenProvider) GetToken(ctx context.Context) (string, error) {
@@ -68,7 +82,7 @@ func (p *TokenProvider) GetToken(ctx context.Context) (string, error) {
 	}
 	now := p.now()
 	claims := jwt.MapClaims{
-		"iss": Issuer, "sub": p.clientID, "client_id": p.clientID,
+		"iss": Issuer, "sub": p.subject, "client_id": p.clientID,
 		"token_use": "access", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	}
 	if len(p.scopes) != 0 {

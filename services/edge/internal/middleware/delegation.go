@@ -4,10 +4,13 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/auth"
+	"github.com/invariant-solutions-ai/microservice-reference-platform/shared/service"
 )
 
 func Delegation(
@@ -43,6 +46,10 @@ func Delegation(
 						err,
 					)
 
+					if errors.Is(err, context.DeadlineExceeded) {
+						service.WriteProblem(w, http.StatusGatewayTimeout, "downstream authentication timed out")
+						return
+					}
 					writeDelegationProblem(w)
 					return
 				}
@@ -73,19 +80,6 @@ func Delegation(
 	}
 }
 
-func writeDelegationProblem(
-	w http.ResponseWriter,
-) {
-	w.Header().Set(
-		"Content-Type",
-		"application/problem+json",
-	)
-	w.WriteHeader(http.StatusBadGateway)
-
-	_, _ = w.Write(
-		[]byte(
-			`{"title":"Bad Gateway","status":502,"detail":"unable to authenticate with the downstream service"}` +
-				"\n",
-		),
-	)
+func writeDelegationProblem(w http.ResponseWriter) {
+	service.WriteProblem(w, http.StatusBadGateway, "unable to authenticate with the downstream service")
 }

@@ -73,3 +73,33 @@ func TestTokenProviderRespectsCancellation(t *testing.T) {
 		t.Fatalf("GetToken() error = %v, want context cancellation", err)
 	}
 }
+
+func TestTokenProviderForSubject(t *testing.T) {
+	provider, err := NewTokenProvider("client-id", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.ForSubject(" "); err == nil {
+		t.Fatal("ForSubject() accepted an empty subject")
+	}
+	user, err := provider.ForSubject("user-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		provider *TokenProvider
+		want     string
+	}{{user, "user-b"}, {provider, "client-id"}} {
+		token, err := tt.provider.GetToken(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		claims := jwt.MapClaims{}
+		if _, _, err := jwt.NewParser().ParseUnverified(token, claims); err != nil {
+			t.Fatal(err)
+		}
+		if claims["sub"] != tt.want || claims["client_id"] != "client-id" {
+			t.Fatalf("claims = %v, want subject %q", claims, tt.want)
+		}
+	}
+}

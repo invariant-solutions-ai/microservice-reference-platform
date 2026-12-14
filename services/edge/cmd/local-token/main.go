@@ -16,6 +16,7 @@ import (
 
 func main() {
 	scopes := flag.String("scope", "orders/read orders/write", "space-separated scopes for the local test token")
+	subject := flag.String("subject", localauth.ClientID, "subject (user) for the local test token")
 	flag.Parse()
 	path, err := localauth.KeyPath()
 	if err != nil {
@@ -23,9 +24,13 @@ func main() {
 	}
 	key, err := localauth.LoadKey(path)
 	if err != nil {
-		fatal(fmt.Errorf("start Edge with make run-edge first: %w", err))
+		fatal(fmt.Errorf("start Edge in local mode first: %w", err))
 	}
 	provider, err := fake.NewTokenProviderWithKey(localauth.ClientID, strings.Fields(*scopes), key)
+	if err != nil {
+		fatal(err)
+	}
+	provider, err = provider.ForSubject(*subject)
 	if err != nil {
 		fatal(err)
 	}

@@ -85,9 +85,12 @@ func Load() (Config, error) {
 	if localClientAuth == "fake" {
 		host, _, err := net.SplitHostPort(addr)
 		ip := net.ParseIP(host)
+		// A container cannot listen on its own loopback address and be reachable
+		// from the host, so Compose opts out and publishes on host loopback.
+		allowNonLoopback := os.Getenv("EDGE_LOCAL_ALLOW_NON_LOOPBACK") == "true"
 		if os.Getenv("DEPLOYMENT_ENVIRONMENT") != "local" || tokenMode != "fake" ||
-			err != nil || ip == nil || !ip.IsLoopback() {
-			return cfg, fmt.Errorf("fake EDGE_LOCAL_CLIENT_AUTH requires local environment, fake exchange, and a loopback EDGE_ADDR")
+			(!allowNonLoopback && (err != nil || ip == nil || !ip.IsLoopback())) {
+			return cfg, fmt.Errorf("fake EDGE_LOCAL_CLIENT_AUTH requires local environment, fake exchange, and a loopback EDGE_ADDR (or EDGE_LOCAL_ALLOW_NON_LOOPBACK=true in a container published only on loopback)")
 		}
 	}
 	oidcIssuer := os.Getenv("OIDC_ISSUER")

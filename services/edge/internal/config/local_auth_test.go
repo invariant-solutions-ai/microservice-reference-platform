@@ -16,6 +16,7 @@ func TestLocalClientAuthenticationConfiguration(t *testing.T) {
 	t.Setenv("EDGE_ADDR", "127.0.0.1:8080")
 	t.Setenv("OIDC_ISSUER", "")
 	t.Setenv("OIDC_CLIENT_ID", "")
+	t.Setenv("EDGE_LOCAL_ALLOW_NON_LOOPBACK", "")
 
 	cfg, err := Load()
 	if err != nil || !cfg.LocalClientAuth || cfg.TokenMode != "fake" {
@@ -36,5 +37,21 @@ func TestLocalClientAuthenticationConfiguration(t *testing.T) {
 				t.Fatalf("Load() error = %v, want %s error", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocalClientAuthenticationNonLoopbackOptIn(t *testing.T) {
+	t.Setenv("ORDERS_URL", "http://orders:8081")
+	t.Setenv("DEPLOYMENT_ENVIRONMENT", "local")
+	t.Setenv("EDGE_TOKEN_MODE", "fake")
+	t.Setenv("EDGE_LOCAL_CLIENT_AUTH", "fake")
+	t.Setenv("EDGE_ADDR", ":8080")
+	t.Setenv("EDGE_LOCAL_ALLOW_NON_LOOPBACK", "true")
+	if cfg, err := Load(); err != nil || !cfg.LocalClientAuth {
+		t.Fatalf("Load() = %#v, %v", cfg, err)
+	}
+	t.Setenv("DEPLOYMENT_ENVIRONMENT", "production")
+	if _, err := Load(); err == nil {
+		t.Fatal("non-loopback opt-in bypassed the local environment requirement")
 	}
 }

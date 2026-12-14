@@ -22,8 +22,15 @@ import (
 )
 
 const (
-	shutdownTimeout   = 10 * time.Second
-	readHeaderTimeout = 5 * time.Second
+	shutdownTimeout = 10 * time.Second
+	readTimeout     = 5 * time.Second
+	writeTimeout    = 10 * time.Second
+	// requestTimeout bounds handler work. It is shorter than writeTimeout, which
+	// does not cancel handlers, so that a timeout response can still be sent.
+	requestTimeout = 8 * time.Second
+	// idleTimeout exceeds the 90-second idle timeout of http.DefaultTransport so
+	// that a calling service closes idle connections first.
+	idleTimeout = 120 * time.Second
 )
 
 func NewLogger(serviceName string) *slog.LevelVar {
@@ -89,6 +96,36 @@ func Ready(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// RunWorker runs a process without an HTTP server until work returns. The context
+// passed to work is canceled on an interrupt or termination signal.
+func RunWorker(serviceName string, work func(context.Context) error) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	stopTelemetry, err := startTelemetry(ctx, serviceName)
+	if err != nil {
+		return err
+	}
+	defer stopTelemetry()
+
+	return work(ctx)
+}
+
+func startTelemetry(ctx context.Context, serviceName string) (func(), error) {
+	shutdown, err := observability.Setup(ctx, serviceName)
+	if err != nil {
+		return nil, fmt.Errorf("setup telemetry: %w", err)
+	}
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := shutdown(ctx); err != nil {
+			slog.Error("failed to shutdown telemetry", "error", err)
+		}
+	}, nil
+}
+
+// Run serves handler until an interrupt or termination signal.
 func Run(serviceName, addr string, handler http.Handler) error {
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
@@ -97,20 +134,11 @@ func Run(serviceName, addr string, handler http.Handler) error {
 	)
 	defer stop()
 
-	shutdownTelemetry, err := observability.Setup(ctx, serviceName)
+	stopTelemetry, err := startTelemetry(ctx, serviceName)
 	if err != nil {
-		return fmt.Errorf("setup telemetry: %w", err)
+		return err
 	}
-	defer func() {
-		shutdownCtx, cancel := context.WithTimeout(
-			context.Background(),
-			shutdownTimeout,
-		)
-		defer cancel()
-		if err := shutdownTelemetry(shutdownCtx); err != nil {
-			slog.Error("failed to shutdown telemetry", "error", err)
-		}
-	}()
+	defer stopTelemetry()
 
 	server := newHTTPServer(serviceName, addr, handler)
 	serverErrors := make(chan error, 1)
@@ -152,9 +180,23 @@ func Run(serviceName, addr string, handler http.Handler) error {
 func newHTTPServer(serviceName, addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:           addr,
-		Handler:        otelhttp.NewHandler(logRequests(handler), serviceName, otelhttp.WithMeterProvider(noop.NewMeterProvider())),
-		ReadTimeout:    readHeaderTimeout,
-		WriteTimeout:   shutdownTimeout,
+		Handler:        otelhttp.NewHandler(withTimeout(requestTimeout, logRequests(handler)), serviceName, otelhttp.WithMeterProvider(noop.NewMeterProvider())),
+		ReadTimeout:    readTimeout,
+		WriteTimeout:   writeTimeout,
+		IdleTimeout:    idleTimeout,
 		MaxHeaderBytes: 1 << 20,
 	}
+}
+
+// withTimeout cancels the request context after timeout. Handlers are responsible
+// for writing the response when their work is canceled.
+func withTimeout(timeout time.Duration, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		defer cancel()
+		request := r.WithContext(ctx)
+		// Expose the matched route to outer instrumentation.
+		defer func() { r.Pattern = request.Pattern }()
+		next.ServeHTTP(w, request)
+	})
 }

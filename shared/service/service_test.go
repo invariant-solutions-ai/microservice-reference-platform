@@ -4,10 +4,13 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -109,5 +112,27 @@ func TestHTTPServerExtractsTraceContext(t *testing.T) {
 				t.Errorf("service.name = %v, want %q", value, serviceName)
 			}
 		})
+	}
+}
+
+func TestWithTimeoutCancelsHandlerAndExposesRoute(t *testing.T) {
+	if requestTimeout >= writeTimeout {
+		t.Fatalf("requestTimeout %v must be below writeTimeout %v", requestTimeout, writeTimeout)
+	}
+	var handlerErr error
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slow/{id}", func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+		handlerErr = r.Context().Err()
+		w.WriteHeader(http.StatusGatewayTimeout)
+	})
+	req := httptest.NewRequest(http.MethodGet, "/slow/1", nil)
+	rec := httptest.NewRecorder()
+	withTimeout(10*time.Millisecond, mux).ServeHTTP(rec, req)
+	if !errors.Is(handlerErr, context.DeadlineExceeded) || rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("handler error = %v, status = %d", handlerErr, rec.Code)
+	}
+	if req.Pattern != "GET /slow/{id}" {
+		t.Errorf("pattern = %q, want the matched route", req.Pattern)
 	}
 }

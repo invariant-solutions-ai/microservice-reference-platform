@@ -5,6 +5,8 @@ package middleware
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -42,6 +44,11 @@ func Authentication(
 					token,
 				)
 				if err != nil || identity == nil {
+					slog.WarnContext(r.Context(), "authentication failed", "error", err)
+					if errors.Is(err, context.DeadlineExceeded) {
+						service.WriteProblem(w, http.StatusServiceUnavailable, "authentication timed out")
+						return
+					}
 					writeUnauthorized(w, true)
 					return
 				}
