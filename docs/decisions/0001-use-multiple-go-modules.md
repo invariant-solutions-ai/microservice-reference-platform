@@ -19,10 +19,11 @@ Each independently deployable Go service has its own `go.mod` file:
 
 Shared infrastructure that is intentionally reused across services is separated into modules:
 
+- `shared/auth`
 - `shared/observability`
 - `shared/service`
 
-A root `go.work` file composes all four modules into a local development workspace.
+A root `go.work` file composes all five modules into a local development workspace.
 
 Service implementations do not import other service implementation modules at runtime. Communication between services occurs through HTTP contracts.
 
@@ -44,6 +45,6 @@ Service implementations do not import other service implementation modules at ru
 
 ## Guardrails
 
-- Do not add a service implementation module to another service's `require` list.
+- Do not import another service's implementation from production code. The one exception to keeping it out of `require` is Edge's test-only use of the Orders `httpapi` package, which assembles both handlers in-process.
 - Do not create a shared module merely to remove small amounts of duplication.
 - Add modules to `go.work` only when those modules actually exist.

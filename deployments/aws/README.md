@@ -16,7 +16,9 @@ secrets: the delegation client can obtain machine tokens with Orders scopes.
 
 From this directory, run `terraform init` and `terraform apply`. After applying,
 run `pwsh -NoProfile -File .\sync-env.ps1` to update the repository-root `.env`
-without printing the client secrets. The login URL and pool ID are available
+without printing the client secrets. Then set `EDGE_TOKEN_MODE` and
+`ORDERS_TOKEN_MODE` to `cognito` and leave `EDGE_LOCAL_CLIENT_AUTH` empty; the
+script does not change them. The login URL and pool ID are available
 through Terraform outputs.
 
 ## Verify token exchange

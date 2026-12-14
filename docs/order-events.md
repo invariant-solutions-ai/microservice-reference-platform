@@ -1,8 +1,9 @@
-# Orders Outbox and Proposed Lifecycle
+# Order Events
 
 Orders saves each new `pending` order and its creation event atomically in a
-PostgreSQL outbox. Kafka publication and the lifecycle described below remain
-**proposed**: there is no publisher, transition API, or event consumer yet.
+PostgreSQL outbox. A separate publisher process delivers the events to Kafka. The
+wider order lifecycle described below remains **proposed**: there is no
+transition API or event consumer yet.
 
 ## Order states
 
@@ -12,11 +13,11 @@ delivery state.
 | State | Proposed meaning |
 | --- | --- |
 | `pending` | The order and its outbox event have been committed. |
-| `queued` | Kafka acknowledged the order-created event. |
+| `queued` | A consumer accepted the order for processing. |
 | `processing` | A consumer received the event and is processing it. |
 | `completed` | The consumer completed processing successfully. |
 | `cancelled` | The customer cancelled the order. |
-| `queuing_failed` | Publication attempts were exhausted and the event is in dead-letter storage. |
+| `queuing_failed` | The order could not be accepted for processing. |
 | `processing_failed` | Consumer processing attempts were exhausted and the event is dead-lettered. |
 | `undetermined` | A non-idempotent action has an unknown outcome, such as after a timeout. Retry idempotent actions instead. |
 
@@ -28,14 +29,14 @@ processing results return to Orders need further design.
 Creation sets `pending`. The repository and PostgreSQL `update_order_status`
 procedure accept all listed states and reject unknown states and missing
 orders, but do not enforce transition rules or create additional events. There
-is no status-update API or automatic status update. The proposed outbox
-publisher would not update order status after publication.
+is no status-update API or automatic status update, and the outbox publisher does
+not change order status.
 
 ## Event contract
 
-The outbox stores a reference-only `order.created` event. Future publication is
-planned for `orders.events`, keyed by `orderId`. The event ID is generated once
-and must remain the same for every retry or manual replay.
+The outbox stores a reference-only `order.created` event, published to the
+`orders.events` topic and keyed by `orderId`. The event ID is generated once and
+stays the same for every retry.
 
 ```json
 {
@@ -48,63 +49,51 @@ and must remain the same for every retry or manual replay.
 }
 ```
 
-The planned event includes `traceId` when a valid active trace exists;
+The event includes `traceId` when a valid active trace exists;
 otherwise the outbox `trace_id` column is null. The trace ID can correlate logs,
 but it does not include the span context needed for full distributed trace
 propagation.
 The event contains no customer details, items, or tokens.
-Consumers needing order details must use an authorized Orders interface. The
-repository declares an `order.created` v1 Go contract, but it is not currently
-published. External users of earlier versions of that Go contract should note
-that its customer ID payload has been removed.
+Consumers needing order details must use an authorized Orders interface. The Go
+contract is `services/orders/contracts/events`.
 
-## Proposed delivery
+## Delivery
 
-1. The implemented `create_order_with_event` procedure inserts the `pending`
-   order, items, and one outbox event atomically. Event ID and order ID are
-   each unique in the outbox; a failure of any insertion rolls back the call.
-   A successful response means this transaction committed, not that Kafka
-   accepted or a consumer processed the event. The outbox stores the event
-   fields as columns; the future publisher must construct the versioned JSON
-   event from them.
-2. Run an independently deployed Orders publisher that claims outbox records
-   using short transactions and fenced, expiring leases. It publishes to Kafka
-   without holding database locks and records the result.
-3. Use three configurable attempts by default, including the first attempt.
-   The default exponential backoff waits one second before the second attempt
-   and two seconds before the third. Attempts and retry times survive restarts.
-4. After the limit, retain the event in a PostgreSQL dead-letter state for
-   manual inspection and recovery. This is not a Kafka dead-letter topic.
+1. The `create_order_with_event` procedure inserts the `pending` order, its items,
+   and one outbox event atomically. A failure of any insertion rolls back the
+   call. A successful response means this transaction committed, not that Kafka
+   accepted or a consumer processed the event.
+2. The publisher polls every second for unpublished events, oldest first, in
+   batches of up to 100. It locks the batch with `FOR UPDATE SKIP LOCKED`, so
+   several publishers can run without claiming the same event.
+3. It waits for all in-sync Kafka replicas to acknowledge the batch, then sets
+   `published_at` and commits.
+4. If publishing fails or takes longer than ten seconds, the batch stays
+   unpublished and is retried indefinitely. The delay doubles from one second up
+   to thirty.
 
-Kafka availability would not block order creation when PostgreSQL is healthy.
-A Kafka acknowledgement means the broker accepted an event, not that a
-consumer processed it. A timeout or crash can leave publication uncertain;
-retrying or replaying can produce duplicates. Consumers must deduplicate by
-`eventId`, including across publisher restarts.
+Kafka availability does not affect order creation when PostgreSQL is healthy.
 
-With finite retries, an event can remain in PostgreSQL dead-letter storage
-without reaching Kafka; delivery requires manual recovery. A dead-lettered
-event may already have reached Kafka if its acknowledgement was lost.
-Published and dead-letter records are retained until manually cleaned up.
-Future operational procedures must guard against modifying actively leased
-records, preserve the event ID on replay, and delete only intentionally selected
-published or resolved dead-letter records.
+Delivery is **at least once**. If the publisher stops after Kafka acknowledges a
+batch but before PostgreSQL commits, the batch is published again. Consumers must
+deduplicate by `eventId`.
 
-## Proposed structure
+Monitor `orders.outbox.publish.failures` and the number of rows where
+`published_at IS NULL`. Published rows are retained until manually deleted.
 
-The intended changes are within the Orders module and existing deployment:
+[ADR-0002](decisions/0002-publish-events-with-a-transactional-outbox.md) records
+why the publisher holds a transaction instead of using leases and dead letters.
 
-| Location | Proposed responsibility |
+## Code
+
+| Location | Responsibility |
 | --- | --- |
-| `services/orders/contracts/events/order_created.go` | Reference-only event contract. |
-| `services/orders/internal/domain/order/` | Order states and validation; transition rules remain proposed. |
-| `services/orders/internal/persistence/postgres/` and `migrations/` | Implemented atomic order/outbox persistence; fenced claims are proposed. |
-| `services/orders/internal/outbox/` | Publisher orchestration and retry policy. |
-| `services/orders/internal/messaging/kafka/` | Kafka producer adapter. |
-| `services/orders/cmd/outbox-publisher/` | Separate publisher process. |
-| `deployments/compose/compose.yaml` | Local publisher service alongside PostgreSQL and Kafka. |
+| `services/orders/contracts/events/` | Event contract and topic name. |
+| `services/orders/internal/persistence/postgres/outbox.go` | Claims events and marks them published. |
+| `services/orders/internal/outbox/` | Polling, batching, and retry. |
+| `services/orders/internal/messaging/kafka/` | Kafka producer. |
+| `services/orders/cmd/outbox-publisher/` | Publisher process. |
 
-The publisher and its new directories do not yet exist. Production Kafka
-authentication and TLS are outside the local plaintext broker configuration.
-The unique order ID currently permits only one outbox event per order; future
+Kafka authentication and TLS are not implemented; the local broker is plaintext.
+The unique order ID permits only one outbox event per order, so adding further
 order events will require revisiting that constraint.

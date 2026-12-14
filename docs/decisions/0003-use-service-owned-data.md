@@ -22,7 +22,7 @@ The in-memory implementation is a valid initial repository implementation, but i
 
 - `services/orders/internal/persistence/memory` provides a thread-safe in-process repository.
 - `services/orders/internal/domain/order.Repository` defines the persistence boundary.
-- `services/orders/migrations/000001_create_orders.sql` defines the PostgreSQL schema.
+- `services/orders/migrations` defines the PostgreSQL schema.
 - `deployments/compose/compose.yaml` starts PostgreSQL and applies migrations for local development.
 - The running Orders API uses the PostgreSQL repository.
 

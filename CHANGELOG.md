@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Bearer authentication at Edge with Cognito token exchange, and Terraform for the user pool.
+- Delegated-token verification and read/write scope enforcement in Orders.
+- Order ownership: callers can read only the orders they created.
+- Transactional outbox and a publisher that delivers order events to Kafka.
+- Local authentication that runs the whole platform without an identity provider.
+- OpenTelemetry metrics for HTTP, PostgreSQL, token exchange, and event publication.
+- Request deadlines, a 64 KiB body limit, and a limit of 100 items per order.
+
+### Changed
+
+- Docker Compose uses local authentication unless Cognito is configured.
+- Retrieved orders match the created order, including item order and timestamp.
+- Orders created before ownership was recorded can no longer be read through the API.
+- Upstream timeouts return 504, and Edge proxy errors use `application/problem+json`.
+- Edge metrics, logs, and spans record the matched route instead of `/api/`.
+
+### Security
+
+- Authentication failures are logged without tokens.
+- Go is upgraded to 1.27.5, and vulnerable dependencies are updated.
+
 ## [0.1.0] - 2026-11-22
 
 ### Added

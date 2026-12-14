@@ -6,9 +6,9 @@
 
 The initial implementation deliberately starts small. The first vertical slice is:
 
-`Client -> Edge Service -> Orders Service -> PostgreSQL`
+`Client -> Edge Service -> Orders Service -> PostgreSQL -> Outbox Publisher -> Kafka`
 
-The initial implementation includes HTTP routing, structured logging, W3C trace-context propagation through OpenTelemetry, PostgreSQL-backed Orders storage, and shared runtime infrastructure modules. Asynchronous messaging and Kubernetes deployment remain deferred.
+The initial implementation includes HTTP routing, structured logging, W3C trace-context propagation through OpenTelemetry, PostgreSQL-backed Orders storage, transactional publication of order events, and shared runtime infrastructure modules. Event consumers and Kubernetes deployment remain deferred.
 
 ## Architecture Principles
 
@@ -18,7 +18,7 @@ The edge service is the external entry point to the platform. Its responsibiliti
 
 - authentication;
 - request routing;
-- rate limiting;
+- request size and time limits;
 - request correlation; and
 - edge-level telemetry.
 
@@ -38,7 +38,7 @@ The Orders service owns its PostgreSQL schema, migrations, and persistence imple
 
 ### Explicit contracts
 
-Interactions between independently deployable components use explicit contracts. HTTP is the first synchronous transport. An order-created event contract is declared, but event publication and consumption are not implemented.
+Interactions between independently deployable components use explicit contracts. HTTP is the first synchronous transport. Order-created events are published to Kafka under a versioned contract; nothing consumes them yet.
 
 ### Delay shared abstractions
 
@@ -68,8 +68,9 @@ Responsibilities:
 - implement the Orders domain;
 - validate Orders business rules;
 - expose the Orders HTTP API;
-- persist Orders data; and
-- verify delegated tokens and enforce read/write scopes.
+- persist Orders data;
+- verify delegated tokens, enforce read/write scopes, and restrict orders to the subject that created them; and
+- publish order events through a separate outbox publisher process.
 
 ### PostgreSQL
 
@@ -82,18 +83,19 @@ Only the Orders service accesses the Orders database directly.
 1. A client sends an Orders request to the edge service.
 2. The edge service authenticates the caller and exchanges its token for a delegated token.
 3. The edge service forwards the request to the Orders service.
-4. The Orders service verifies the token and checks the scope before executing application behavior.
+4. The Orders service verifies the token and checks the scope before executing application behavior, and returns an order only to the subject that created it.
 5. The Orders service reads or writes PostgreSQL repository data as required.
 6. The response returns through the edge service to the client.
 
 Local fake token exchange is explicitly opt-in and is not suitable for deployed environments.
 
-## Proposed Order Events
+## Order Events
 
 Orders atomically stores a creation event with each new order in a PostgreSQL
-outbox. The [Orders outbox and lifecycle design](order-events.md) proposes
-publishing those events to Kafka from a separate worker. The publisher and
-future order-state transitions are not implemented.
+outbox. The outbox publisher, a separate process built from the Orders module,
+delivers those events to Kafka at least once. See [order events](order-events.md)
+and [ADR-0002](decisions/0002-publish-events-with-a-transactional-outbox.md).
+Order-state transitions and event consumers are not implemented.
 
 ## Dependency Rules
 
@@ -114,41 +116,41 @@ Disallowed dependency direction:
 
 The Edge module's test-only dependency on the Orders HTTP API is why the Edge Docker build context includes the Orders module: its `go.mod` uses a local replacement for that module.
 
-## Planned Repository Shape
+## Repository Shape
 
     microservice-reference-platform/
     ├── services/
     │   ├── edge/
-    │   │   ├── cmd/
-    │   │   ├── internal/
-    │   │   └── go.mod
+    │   │   ├── cmd/                  (service, local-token)
+    │   │   └── internal/
     │   └── orders/
-    │       ├── cmd/
-    │       ├── httpapi/
+    │       ├── cmd/                  (service, outbox-publisher)
+    │       ├── contracts/
+    │       ├── httpapi/              (in-process API for Edge tests)
     │       ├── internal/
-    │       ├── migrations/
-    │       └── go.mod
+    │       └── migrations/
     ├── shared/
+    │   ├── auth/
     │   ├── observability/
     │   └── service/
     ├── deployments/
+    │   ├── aws/
     │   └── compose/
     ├── docs/
     │   └── decisions/
-    ├── tests/
+    ├── scripts/
     ├── go.work
-    ├── Makefile
-    └── README.md
+    └── Makefile
 
-Directories are added when their corresponding implementation milestone begins rather than creating empty scaffolding up front.
+Each service and shared directory is a Go module.
 
 ## Deferred Capabilities
 
 The following capabilities are intentionally outside the initial vertical slice:
 
-- asynchronous messaging;
-- application event publishing and consumption;
-- outbox event publication and retry;
+- event consumers and order-state transitions;
+- idempotent order creation;
+- rate limiting;
 - inventory processing;
 - catalog service;
 - Kubernetes manifests;
@@ -157,10 +159,11 @@ The following capabilities are intentionally outside the initial vertical slice:
 
 The platform has distributed trace propagation and OTLP trace and metric export through OpenTelemetry. Local Compose includes a collector that logs received traces and metrics, but no telemetry backend. See the [metrics reference](../README.md#metrics) for instruments and bounded attributes.
 
-They will be introduced through separate architecture decisions and commit-sized changes when the project reaches those milestones.
+Deferred capabilities will be introduced through separate architecture decisions and commit-sized changes when the project reaches those milestones.
 
 ## Architecture Decisions
 
 - [ADR-0001: Use Multiple Go Modules](decisions/0001-use-multiple-go-modules.md)
+- [ADR-0002: Publish Events with a Transactional Outbox](decisions/0002-publish-events-with-a-transactional-outbox.md)
 - [ADR-0003: Use Service-Owned Data](decisions/0003-use-service-owned-data.md)
 - [ADR-0004: Use W3C Trace Context](decisions/0004-use-w3c-trace-context.md)
