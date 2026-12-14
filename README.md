@@ -124,7 +124,7 @@ Compose.
 
 ## Run services outside Docker
 
-Go `1.27.4` is required. If you do not already have a local `.env`, copy
+Go `1.27.5` is required. If you do not already have a local `.env`, copy
 `.env.example` to `.env` in the repository root. The service binaries load this
 file when started from the root. Start the database, migration job, and collector:
 
@@ -186,7 +186,7 @@ attributes. Fake local exchanges do not increment the Cognito failure counter.
 
 ## Development and CI
 
-Install Go `1.27.4`, Git, GNU Make, PowerShell (`pwsh`), and Docker Compose v2
+Install Go `1.27.5`, Git, GNU Make, PowerShell (`pwsh`), and Docker Compose v2
 for the full local checks. Run:
 
 ```sh
