@@ -78,6 +78,39 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("ORDERS_TOKEN_MODE must be cognito or fake")
 	}
 
+	return Config{
+		ServiceName:          serviceName,
+		Addr:                 addr,
+		LogLevel:             logLevel,
+		DatabaseURL:          databaseURL(),
+		OIDCIssuer:           oidcIssuer,
+		OIDCExchangeClientID: exchangeClientID,
+		OIDCAudience:         oidcAudience,
+		TokenMode:            mode,
+		FakeJWKSURL:          fakeJWKSURL,
+	}, nil
+}
+
+// PublisherConfig configures the outbox publisher.
+type PublisherConfig struct {
+	LogLevel     slog.Level
+	DatabaseURL  string
+	KafkaBrokers []string
+}
+
+func LoadPublisher() (PublisherConfig, error) {
+	brokers := strings.FieldsFunc(os.Getenv("KAFKA_BROKERS"), func(r rune) bool { return r == ',' || r == ' ' })
+	if len(brokers) == 0 {
+		return PublisherConfig{}, fmt.Errorf("KAFKA_BROKERS is required")
+	}
+	return PublisherConfig{
+		LogLevel:     service.ParseLogLevel(os.Getenv("LOG_LEVEL")),
+		DatabaseURL:  databaseURL(),
+		KafkaBrokers: brokers,
+	}, nil
+}
+
+func databaseURL() string {
 	host := envOrDefault("POSTGRES_HOST", "localhost")
 	port := envOrDefault("POSTGRES_PORT", "5432")
 	database := envOrDefault("POSTGRES_DATABASE", "orders")
@@ -91,18 +124,7 @@ func Load() (Config, error) {
 		RawPath:  "/" + url.PathEscape(database),
 		RawQuery: params.Encode(),
 	}
-
-	return Config{
-		ServiceName:          serviceName,
-		Addr:                 addr,
-		LogLevel:             logLevel,
-		DatabaseURL:          databaseURL.String(),
-		OIDCIssuer:           oidcIssuer,
-		OIDCExchangeClientID: exchangeClientID,
-		OIDCAudience:         oidcAudience,
-		TokenMode:            mode,
-		FakeJWKSURL:          fakeJWKSURL,
-	}, nil
+	return databaseURL.String()
 }
 
 func envOrDefault(name, fallback string) string {

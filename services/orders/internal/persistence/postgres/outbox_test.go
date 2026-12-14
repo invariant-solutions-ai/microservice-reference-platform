@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -215,5 +216,46 @@ func assertRowCounts(t *testing.T, pool *pgxpool.Pool, orderID, eventID uuid.UUI
 	if gotOrders != orders || gotItems != items || gotEvents != events {
 		t.Fatalf("row counts = %d orders, %d items, %d events; want %d, %d, %d",
 			gotOrders, gotItems, gotEvents, orders, items, events)
+	}
+}
+
+func TestPublishPending(t *testing.T) {
+	t.Parallel()
+	repo, pool := testRepository(t)
+	store := NewOutbox(pool)
+	o := testOrder(t)
+	if err := repo.Save(t.Context(), o); err != nil {
+		t.Fatal(err)
+	}
+
+	// A failed publish leaves the event pending.
+	failure := errors.New("broker unavailable")
+	if count, err := store.PublishPending(t.Context(), 10, func(context.Context, []events.OrderCreated) error { return failure }); count != 0 || !errors.Is(err, failure) {
+		t.Fatalf("PublishPending() = %d, %v; want the publish error", count, err)
+	}
+
+	var got []events.OrderCreated
+	count, err := store.PublishPending(t.Context(), 10, func(ctx context.Context, batch []events.OrderCreated) error {
+		got = batch
+		// A concurrent publisher skips rows that are being published.
+		if n, err := store.PublishPending(ctx, 10, func(context.Context, []events.OrderCreated) error {
+			return errors.New("event was claimed twice")
+		}); n != 0 || err != nil {
+			t.Errorf("concurrent PublishPending() = %d, %v; want nothing claimed", n, err)
+		}
+		return nil
+	})
+	if err != nil || count != 1 || len(got) != 1 {
+		t.Fatalf("PublishPending() = %d, %v; events = %v", count, err, got)
+	}
+	if got[0].EventID == "" || got[0].OrderID != o.OrderID.String() || got[0].EventType != events.OrderCreatedEventType ||
+		got[0].SchemaVersion != events.OrderCreatedSchemaVersion || !got[0].OccurredAt.Equal(o.CreatedAt) || got[0].TraceID != "" {
+		t.Errorf("unexpected event: %+v", got[0])
+	}
+
+	if count, err := store.PublishPending(t.Context(), 10, func(context.Context, []events.OrderCreated) error {
+		return errors.New("event was published twice")
+	}); count != 0 || err != nil {
+		t.Fatalf("second PublishPending() = %d, %v; want no pending events", count, err)
 	}
 }

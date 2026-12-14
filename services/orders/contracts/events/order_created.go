@@ -5,6 +5,9 @@ package events
 
 import "time"
 
+// OrdersTopic is the Kafka topic for order events, keyed by order ID.
+const OrdersTopic = "orders.events"
+
 const OrderCreatedEventType = "order.created"
 
 const OrderCreatedSchemaVersion = 1

@@ -5,6 +5,7 @@ package config
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,5 +151,18 @@ func TestLoadLocalFakeVerification(t *testing.T) {
 				t.Fatalf("Load() error = %v, want %s error", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadPublisher(t *testing.T) {
+	t.Setenv("POSTGRES_HOST", "database")
+	t.Setenv("KAFKA_BROKERS", "")
+	if _, err := LoadPublisher(); err == nil {
+		t.Fatal("LoadPublisher() accepted missing brokers")
+	}
+	t.Setenv("KAFKA_BROKERS", "one:9092, two:9092")
+	cfg, err := LoadPublisher()
+	if err != nil || !slices.Equal(cfg.KafkaBrokers, []string{"one:9092", "two:9092"}) || !strings.Contains(cfg.DatabaseURL, "@database:") {
+		t.Fatalf("LoadPublisher() = %+v, %v", cfg, err)
 	}
 }

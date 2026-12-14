@@ -17,7 +17,12 @@ RUN go mod download && \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/orders \
-      ./cmd
+      ./cmd && \
+    CGO_ENABLED=0 go build \
+      -trimpath \
+      -ldflags="-s -w" \
+      -o /out/ \
+      ./cmd/outbox-publisher
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
@@ -30,7 +35,7 @@ LABEL org.opencontainers.image.title="orders" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-COPY --from=build --chown=nonroot:nonroot /out/orders /orders
+COPY --from=build --chown=nonroot:nonroot /out/orders /out/outbox-publisher /
 
 USER nonroot:nonroot
 ENV ORDERS_ADDR=:8081
